@@ -1,0 +1,39 @@
+#pragma once
+#include "core/json.hpp"
+#include "core/scenario.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <ostream>
+#include <string>
+#include <vector>
+
+namespace simrun {
+
+// What a module gets when it runs.
+struct Job {
+  const json& cfg;  // the checked scenario, defaults filled in
+  std::uint64_t seed;
+  std::int64_t runs;
+  unsigned threads;
+  std::ostream* trace;                  // null unless --trace was given. One JSON value per line.
+  std::vector<std::string>& warnings;
+};
+
+struct Module {
+  std::string name;
+  std::string summary;
+  std::vector<std::string> rules = {};     // how the model behaves, shown by `simrun schema`
+  std::vector<Field> fields = {};          // without the common ones (module, runs, seed, ...)
+  std::vector<std::string> headline = {};  // results shown by `simrun sweep`, as JSON pointers; the main one first
+  std::int64_t default_runs = 1;
+  std::function<void(const json& cfg)> check = [](const json&) {};  // rules a schema cannot express
+  std::function<json(Job&)> run = {};
+};
+
+std::vector<Module>& modules();
+const Module* find_module(const std::string& name);
+const std::map<std::string, std::string>& examples();  // module name -> TOML text
+
+}  // namespace simrun
