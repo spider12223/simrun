@@ -27,7 +27,7 @@ limited child process, and prints a short JSON result.
 ## Part A milestones
 - [x] 1. Core: setup, command line, scenarios, PRNG, statistics, thread pool, limits, JSON, tests
 - [x] 2. combat
-- [ ] 3. Speed check against Python and C# (BENCHMARKS.md)
+- [x] 3. Speed check against Python and C# (BENCHMARKS.md)
 - [ ] 4. timing
 - [ ] 5. path
 - [ ] 6. skilltree

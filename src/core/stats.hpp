@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -29,25 +30,29 @@ inline json summarize(std::vector<double> v) {
   for (double x : v) squares += (x - mean) * (x - mean);
   const double sd = v.size() > 1 ? std::sqrt(squares / static_cast<double>(v.size() - 1)) : 0.0;
 
-  auto percentile = [&](double p) {
+  const auto [low, high] = std::minmax_element(v.begin(), v.end());
+  const double min = *low, max = *high;
+  // The middle first: it splits the values, so the outer two only search their own half.
+  auto percentile = [&](double p, auto begin, auto end) {
     const double position = p * static_cast<double>(v.size() - 1);
     const auto index = static_cast<std::ptrdiff_t>(position);
     const auto nth = v.begin() + index;
-    std::nth_element(v.begin(), nth, v.end());
-    const double low = *nth;
-    if (nth + 1 == v.end()) return low;
-    const double high = *std::min_element(nth + 1, v.end());
-    return low + (high - low) * (position - static_cast<double>(index));
+    std::nth_element(begin, nth, end);
+    const double below = *nth;
+    if (nth + 1 == v.end()) return below;
+    const double above = *std::min_element(nth + 1, nth + 1 == end ? v.end() : end);
+    return below + (above - below) * (position - static_cast<double>(index));
   };
-  const auto [low, high] = std::minmax_element(v.begin(), v.end());
-  const double min = *low, max = *high;
-  return {{"mean", tidy(mean)}, {"sd", tidy(sd)},    {"min", tidy(min)}, {"p5", tidy(percentile(0.05))},
-          {"p50", tidy(percentile(0.5))}, {"p95", tidy(percentile(0.95))}, {"max", tidy(max)}};
+  const auto middle = v.begin() + static_cast<std::ptrdiff_t>((v.size() - 1) / 2);
+  const double p50 = percentile(0.5, v.begin(), v.end());
+  const double p5 = percentile(0.05, v.begin(), middle + 1);
+  const double p95 = percentile(0.95, middle, v.end());
+  return {{"mean", tidy(mean)}, {"sd", tidy(sd)}, {"min", tidy(min)}, {"p5", tidy(p5)}, {"p50", tidy(p50)}, {"p95", tidy(p95)}, {"max", tidy(max)}};
 }
 
 // Summarizes one number of every record that passes the filter.
 template <class Record, class Keep, class Get>
-json summarize_where(const std::vector<Record>& records, Keep keep, Get get) {
+json summarize_where(std::span<const Record> records, Keep keep, Get get) {
   std::vector<double> values;
   for (const Record& r : records)
     if (keep(r)) values.push_back(get(r));

@@ -133,12 +133,13 @@ class Fighter {
 
 json run(Job& job) {
   const Setup setup = read(job.cfg);
-  std::vector<Outcome> fights(static_cast<std::size_t>(job.runs));
+  Records<Outcome> records(job.runs);
   parallel_runs(job.runs, job.threads, [&] {
     return [&, fighter = std::make_unique<Fighter>(setup)](std::int64_t i) {
-      fights[static_cast<std::size_t>(i)] = fighter->fight(job.seed, i);
+      records[i] = fighter->fight(job.seed, i);
     };
   });
+  const std::span<const Outcome> fights = records.all();
 
   if (job.trace) {
     Fighter(setup).fight(job.seed, 0, job.trace);  // run 0 blow by blow, then every run in one line
@@ -159,19 +160,22 @@ json run(Job& job) {
   const std::int64_t timeouts = job.runs - wins - losses;
   if (timeouts > 0) job.warnings.push_back(std::format("{} of {} fights had no winner after max_time_s", timeouts, job.runs));
   if (job.runs < 1000 && wins > 0 && losses > 0) job.warnings.push_back("fewer than 1000 runs: the win rate is only a rough estimate");
-  return {
+  json out{
       {"win_rate", tidy(static_cast<double>(wins) / static_cast<double>(job.runs))},
       {"win_rate_95pct_range", rate_range(wins, job.runs)},
       {"wins", wins},
       {"losses", losses},
       {"timeouts", timeouts},
-      {"time_to_kill_s", summarize_where(fights, won, seconds)},
-      {"time_to_death_s", summarize_where(fights, lost, seconds)},
-      {"player_dps", summarize_where(fights, all, [&](const Outcome& o) { return o.dealt / seconds(o); })},
-      {"boss_dps", summarize_where(fights, all, [&](const Outcome& o) { return o.taken / seconds(o); })},
-      {"hp_left_on_win", summarize_where(fights, won, [](const Outcome& o) { return o.hp; })},
-      {"boss_hp_pct_left_on_loss", summarize_where(fights, lost, [&](const Outcome& o) { return o.boss_hp / setup.boss_hp * 100; })},
   };
+  out.update(parallel_fields(job.threads, {
+      {"time_to_kill_s", [&] { return summarize_where(fights, won, seconds); }},
+      {"time_to_death_s", [&] { return summarize_where(fights, lost, seconds); }},
+      {"player_dps", [&] { return summarize_where(fights, all, [&](const Outcome& o) { return o.dealt / seconds(o); }); }},
+      {"boss_dps", [&] { return summarize_where(fights, all, [&](const Outcome& o) { return o.taken / seconds(o); }); }},
+      {"hp_left_on_win", [&] { return summarize_where(fights, won, [](const Outcome& o) { return o.hp; }); }},
+      {"boss_hp_pct_left_on_loss", [&] { return summarize_where(fights, lost, [&](const Outcome& o) { return o.boss_hp / setup.boss_hp * 100; }); }},
+  }));
+  return out;
 }
 
 }  // namespace

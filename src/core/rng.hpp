@@ -36,7 +36,8 @@ class Rng {
 
   double uniform() { return static_cast<double>(next() >> 11) * 0x1.0p-53; }  // 0 <= x < 1
   double uniform(double low, double high) { return low + (high - low) * uniform(); }
-  bool chance(double probability) { return uniform() < probability; }
+  // Certain and impossible things do not use up a random number.
+  bool chance(double probability) { return probability >= 1 || (probability > 0 && uniform() < probability); }
 
   // Whole number from low to high, both included, every value equally likely.
   std::int64_t between(std::int64_t low, std::int64_t high) {

@@ -1,11 +1,18 @@
 #pragma once
+#include "core/json.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <mutex>
+#include <span>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace simrun {
@@ -53,6 +60,32 @@ void parallel_runs(std::int64_t count, unsigned threads, MakeWorker make_worker)
     for (unsigned t = 0; t < threads; ++t) pool.emplace_back(loop);
   }
   if (error) std::rethrow_exception(error);
+}
+
+// One record per run. Unlike std::vector it does not fill the memory first, which for millions of runs
+// would take longer than the simulation; every record is written by its run.
+template <class Record>
+class Records {
+ public:
+  explicit Records(std::int64_t count)
+      : size_(static_cast<std::size_t>(count)), data_(std::make_unique_for_overwrite<Record[]>(size_)) {}
+  Record& operator[](std::int64_t i) { return data_[static_cast<std::size_t>(i)]; }
+  std::span<const Record> all() const { return {data_.get(), size_}; }
+
+ private:
+  std::size_t size_;
+  std::unique_ptr<Record[]> data_;
+};
+
+// Works out several result fields at the same time.
+inline json parallel_fields(unsigned threads, const std::vector<std::pair<std::string, std::function<json()>>>& fields) {
+  std::vector<json> values(fields.size());
+  parallel_runs(static_cast<std::int64_t>(fields.size()), threads, [&] {
+    return [&](std::int64_t i) { values[static_cast<std::size_t>(i)] = fields[static_cast<std::size_t>(i)].second(); };
+  });
+  json out = json::object();
+  for (std::size_t i = 0; i < fields.size(); ++i) out[fields[i].first] = std::move(values[i]);
+  return out;
 }
 
 }  // namespace simrun

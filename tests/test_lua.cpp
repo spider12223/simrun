@@ -77,9 +77,37 @@ TEST_CASE("random numbers come from the engine's generator") {
   CHECK(script_error("return random(3, 1)").find("random") != std::string::npos);
 }
 
+TEST_CASE("answers are reused only when that cannot change them") {
+  Lua lua;
+  Rng rng(5, 9);
+  lua.use(rng);
+  auto both = lua.compile("formulas.test", "a, b", "return a * 100 + b");
+  auto first = lua.compile("formulas.test", "a, b", "return a");
+  auto dice = lua.compile("formulas.test", "a, b", "if a > 0.5 then return random() end return 7");
+  auto hidden = lua.compile("formulas.test", "a, b", "return math['ran' .. 'dom']()");
+  auto flag = lua.compile("formulas.test", "a, b", "return b and a or -a");
+  auto zero = lua.compile("formulas.test", "a, b", "return 1 / a > 0 and 1 or 2");
+  for (int round = 0; round < 3; ++round) {
+    for (int a = 0; a < 40; ++a)
+      for (int b = 0; b < 40; ++b) {
+        REQUIRE(lua.number(both, a, b) == a * 100 + b);
+        REQUIRE(lua.number(first, a, b) == a);
+      }
+    CHECK(lua.number(dice, 1, 0) != lua.number(dice, 1, 0));
+    CHECK(lua.number(dice, 0, 0) == 7);
+    CHECK(lua.number(hidden, 1, 0) != lua.number(hidden, 1, 0));
+    CHECK(lua.number(flag, 5, true) == 5);
+    CHECK(lua.number(flag, 5, false) == -5);
+    CHECK(lua.number(zero, 0.0, 0) == 1);
+    CHECK(lua.number(zero, -0.0, 0) == 2);
+  }
+  // Inputs that never repeat still work (and stop the search for repeats).
+  for (int i = 0; i < 20000; ++i) REQUIRE(lua.number(both, i * 0.5, 1) == i * 50 + 1);
+}
+
 TEST_CASE("wrong return values and script mistakes are explained with the formula's name") {
-  CHECK(script_error("return 'x'") == "formulas.test: returned a string, expected a number");
-  CHECK(script_error("local x = 1") == "formulas.test: returned nil, expected a number");
+  CHECK(script_error("return 'x'") == "formulas.test: returned a string, expected a normal number");
+  CHECK(script_error("local x = 1") == "formulas.test: returned nil, expected a normal number");
   CHECK(script_error("return 0/0") == "formulas.test: returned nan, expected a normal number");
   CHECK(script_error("return a + missing").find("global 'missing'") != std::string::npos);
 }

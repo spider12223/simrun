@@ -2,6 +2,8 @@
 
 #include "core/scenario.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -54,7 +56,7 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
     luaL_requiref(L, name, open, 1);
     lua_pop(L, 1);
   }
-  state_.set_function("random", sol::overload([this] { return rng_->uniform(); },
+  state_.set_function("random", sol::overload([this] { return ++draws_, rng_->uniform(); },
                                               [this](double high) { return pick(1, high); },
                                               [this](double low, double high) { return pick(low, high); }));
   sol::protected_function_result safe = state_.safe_script(kSafeEnvironment, sol::script_pass_on_error);
@@ -65,6 +67,7 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
 }
 
 double Lua::pick(double low, double high) {
+  ++draws_;
   low = std::ceil(low);
   high = std::floor(high);
   if (!(low <= high) || low < -9e15 || high > 9e15) throw std::runtime_error("random(low, high) needs low <= high");
@@ -103,26 +106,37 @@ Formula Lua::compile(const std::string& name, const std::string& inputs, const s
   lua_setupvalue(L, -2, 1);  // the first upvalue of a loaded chunk is its environment
   Formula f{name, sol::protected_function(L, -1)};
   lua_pop(L, 1);
+
+  // An input whose name never appears in the body cannot change the answer.
+  const auto part_of_name = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+  const auto words = [&](const std::string& code_text) {
+    std::vector<std::string> out(1);
+    for (const char c : code_text)
+      if (part_of_name(c)) out.back() += c;
+      else if (!out.back().empty()) out.emplace_back();
+    return out;
+  };
+  const auto names = words(inputs), mentioned = words(body);
+  for (std::size_t i = 0; i < names.size(); ++i)
+    if (!names[i].empty() && std::find(mentioned.begin(), mentioned.end(), names[i]) != mentioned.end()) f.used.push_back(i);
+  f.answers.resize(Formula::kSlots);
   return f;
 }
 
-void Lua::fail(const Formula& f, const sol::protected_function_result& result) {
-  const std::string message = result.get<sol::error>().what();
+void Lua::fail(const Formula& f, lua_State* L) {
+  const char* text = lua_tostring(L, -1);
+  const std::string message = text ? text : "error without a message";
+  lua_pop(L, 1);
   if (message.find("not enough memory") != std::string::npos)
     throw ScriptError(std::format("{}: used too much memory (limit {} MB)", f.name, kMaxMemory >> 20));
   throw ScriptError(message.starts_with(f.name) ? message : f.name + ": " + message);
 }
 
-double Lua::number_from(const Formula& f, const sol::object& value) {
-  if (value.get_type() != sol::type::number) {
-    const std::string type = lua_typename(value.lua_state(), static_cast<int>(value.get_type()));
-    throw ScriptError(f.name + ": returned " + (type == "nil" || type == "no value" ? "nil" : "a " + type) +
-                      ", expected a number");
-  }
-  const double x = value.as<double>();
-  if (!std::isfinite(x))
-    throw ScriptError(f.name + ": returned " + (std::isnan(x) ? "nan" : "infinity") + ", expected a normal number");
-  return x;
+void Lua::bad_number(const Formula& f, lua_State* L) {
+  const std::string type = luaL_typename(L, -1);
+  const std::string got = type != "number" ? (type == "nil" ? "nil" : "a " + type) : std::isnan(lua_tonumber(L, -1)) ? "nan" : "infinity";
+  lua_pop(L, 1);
+  throw ScriptError(f.name + ": returned " + got + ", expected a normal number");
 }
 
 }  // namespace simrun
