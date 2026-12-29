@@ -78,6 +78,17 @@ Setup read(const json& cfg) {
           .max_time = std::llround(cfg["max_time_s"].get<double>() * kMicros),
           .damage = cfg["formulas"].value("damage", ""),
           .heal = cfg["formulas"].value("heal", "")};
+  // A formula replaces these. Without this check they would silently do nothing, and the answer would be wrong.
+  const auto unused = [](const std::string& field, bool changed, const char* formula) {
+    if (changed) throw ScenarioError(field, std::format("has no effect, because {} replaces it", formula), std::format("remove either {} or {}", field, formula));
+  };
+  for (const char* side : {"player", "boss"}) {
+    unused(std::string(side) + ".armor_factor", !s.damage.empty() && cfg[side]["armor_factor"] != 0.5, "formulas.damage");
+    unused(std::string(side) + ".heal_on_hit", !s.heal.empty() && cfg[side]["heal_on_hit"] != 0.0, "formulas.heal");
+  }
+  unused("rules.armor", !s.damage.empty() && s.rule != ArmorRule::subtract, "formulas.damage");
+  unused("rules.armor_half", !s.damage.empty() && s.armor_half != 100, "formulas.damage");
+  unused("rules.min_damage", !s.damage.empty() && s.min_damage != 1, "formulas.damage");
   if (boss.contains("enrage")) {
     const json& enrage = boss["enrage"];
     s.enrage_after = std::llround(enrage["after_s"].get<double>() * kMicros);
@@ -236,7 +247,7 @@ Module combat_module() {
   const auto attack = [](const std::string& help) {
     return table("attack", help, {
         number("damage", "Before armor and crit.").range(0, 1e12),
-        number("spread", "Random damage up and down: 0.15 means 85% to 115%, evenly.").range(0, 1).def(0),
+        number("spread", "Random damage up and down: 0.15 means 85% to 115%, evenly. For 60 to 90 damage: damage = 75, spread = 0.2.").range(0, 1).def(0),
         number("interval_s", "Seconds between attacks.").range(0.001, 1e6),
         number("hit_chance", "").range(0, 1).def(1),
         number("crit_chance", "").range(0, 1).def(0),
@@ -255,7 +266,7 @@ Module combat_module() {
   m.rules = {
       "Each side attacks every interval_s, the first time after one full interval. If both attack at the same moment, the player goes first.",
       "Order of a hit: damage, spread, crit, enrage, armor, min_damage. With rules.crit_after_armor the crit multiplies last.",
-      "rules.armor = \"subtract\": raw - armor * armor_factor (0.5 unless changed). \"percent\": raw * (1 - armor / 100). \"curve\": raw * armor_half / (armor_half + armor), so armor_half points halve the damage.",
+      "rules.armor = \"subtract\": raw - armor * armor_factor (0.5 unless changed), as in Terraria. \"percent\": raw * (1 - armor / 100). \"curve\": raw * armor_half / (armor_half + armor), so armor_half points halve the damage, as in League of Legends with 100.",
       "formulas.damage replaces the armor rule and min_damage for both sides. Use the built-in rules where they fit: they are several times faster than a formula.",
       "A phase lasts while the boss has more than until_hp_pct of its HP. An attack uses the phase active when it lands.",
       "Damage above the target's remaining HP is not counted in DPS or lifesteal. Healing never goes above full HP, and healing never brings an earlier phase back.",

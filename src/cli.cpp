@@ -15,6 +15,7 @@
 #include <new>
 #include <sstream>
 #include <thread>
+#include <type_traits>
 
 namespace simrun {
 
@@ -145,8 +146,16 @@ Reply execute(const Options& options, const std::string& toml, const fs::path& b
 template <class T>
 static T parse_number(const std::string& name, const std::string& value, double low, double high) {
   T out{};
-  const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), out);
-  if (error != std::errc{} || end != value.data() + value.size() || !(static_cast<double>(out) >= low) || !(static_cast<double>(out) <= high))
+  bool ok = false;
+  if constexpr (std::is_floating_point_v<T>) {
+    const std::optional<double> x = read_number(value);
+    ok = x.has_value();
+    out = x.value_or(0);
+  } else {
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), out);
+    ok = error == std::errc{} && end == value.data() + value.size();
+  }
+  if (!ok || static_cast<double>(out) < low || static_cast<double>(out) > high)
     throw ScenarioError(name, "\"" + value + "\" is not usable", std::format("a number from {} to {}", tidy(low), tidy(high)));
   return out;
 }

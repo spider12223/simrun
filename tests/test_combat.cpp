@@ -197,6 +197,23 @@ TEST_CASE("the built-in rules play the very same fights as the same rules writte
   CHECK(r["losses"].get<int>() > 100);
 }
 
+TEST_CASE("a formula and a rule that it would silently switch off are refused") {
+  const auto problem = [](const std::string& side, const std::string& rules, const std::string& formulas) {
+    return first_error(fight("hp = 100\n" + side + "attack = {damage = 10, interval_s = 1}", "hp = 100\nattack = {damage = 10, interval_s = 1}") +
+                       "[rules]\n" + rules + "\n[formulas]\n" + formulas);
+  };
+  const std::string damage = "damage = 'return raw'", heal = "heal = 'return 0'";
+  CHECK(problem("", "armor = 'curve'", damage)["field"] == "rules.armor");
+  CHECK(has(problem("", "armor = 'curve'", damage)["problem"], "formulas.damage"));
+  CHECK(problem("", "min_damage = 0", damage)["field"] == "rules.min_damage");
+  CHECK(problem("", "armor_half = 50", damage)["field"] == "rules.armor_half");
+  CHECK(problem("armor_factor = 0.75\n", "", damage)["field"] == "player.armor_factor");
+  CHECK(problem("heal_on_hit = 5\n", "", heal)["field"] == "player.heal_on_hit");
+  // These work together with a formula.
+  CHECK(run(fight("hp = 100\nlifesteal = 0.1\nregen_per_s = 1\nattack = {damage = 10, interval_s = 1, spread = 0.1}",
+                  "hp = 100\nattack = {damage = 10, interval_s = 1}") + "[rules]\ncrit_after_armor = true\n[formulas]\n" + damage + "\n" + heal).code == 0);
+}
+
 TEST_CASE("wrong combat scenarios get clear errors") {
   const std::string player = "hp = 100\nattack = {damage = 10, interval_s = 1}";
   CHECK(first_error(fight(player, "hp = 10"))["field"] == "boss");

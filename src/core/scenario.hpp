@@ -93,6 +93,9 @@ json schema_json(const Field& schema);
 // Changes one value, by a path like "boss.phases[0].attack.damage".
 void set_path(json& root, const std::string& path, double value);
 
+// The whole text as a normal decimal number, or nothing. (Apple's std::from_chars cannot read decimals.)
+std::optional<double> read_number(const std::string& text);
+
 std::string read_file(const std::filesystem::path& path);  // throws ScenarioError
 std::string hash_text(const std::string& text);            // FNV-1a, ignores \r
 

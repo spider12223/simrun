@@ -4,7 +4,6 @@
 #include "core/parallel.hpp"
 #include "core/stats.hpp"
 
-#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -28,11 +27,10 @@ Param parse(const std::string& text) {
   std::vector<double> numbers;
   for (std::size_t at = equals + 1; at <= text.size();) {
     const std::size_t stop = std::min(text.find(':', at), text.size());
-    const char *first = text.data() + at, *last = text.data() + stop;
-    double x = 0;
-    const auto [end, error] = std::from_chars(first, last, x);
-    if (error != std::errc{} || end != last || !std::isfinite(x)) throw bad("has a part that is not a number: \"" + std::string(first, last) + "\"");
-    numbers.push_back(x);
+    const std::string part = text.substr(at, stop - at);
+    const std::optional<double> x = read_number(part);
+    if (!x) throw bad("has a part that is not a number: \"" + part + "\"");
+    numbers.push_back(*x);
     at = stop + 1;
   }
   if (numbers.size() != 3) throw bad("needs three numbers");

@@ -172,6 +172,15 @@ TEST_CASE("TOML syntax errors say where they are") {
   }
 }
 
+TEST_CASE("only whole, normal decimal numbers are read") {
+  CHECK(simrun::read_number("0.15") == 0.15);
+  CHECK(simrun::read_number("-2.5e3") == -2500.0);
+  for (const char* bad : {"", " 1", "1 ", "+1", "0x10", "inf", "nan", "1e999", "1.2.3", "-", "1,5"}) {
+    CAPTURE(bad);
+    CHECK(!simrun::read_number(bad));
+  }
+}
+
 TEST_CASE("a value can be changed by its path") {
   json raw = parse_toml("[a]\nb = [{c = 1}, {c = 2}]");
   set_path(raw, "a.b[1].c", 9.5);

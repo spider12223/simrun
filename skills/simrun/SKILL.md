@@ -47,20 +47,23 @@ all processor threads for that time (`--threads` lowers it). The user's own perm
 **Always say that the results come from a model of the game and may differ from the real game**, and name what the
 model leaves out if it matters for the question.
 
-## Use all of it, not half
+## Getting reliable answers
 
 - Runs are cheap: 100,000 boss fights take about a tenth of a second. Do not stop at 100 runs and call a small difference real.
-- Do not edit a value and run again by hand ten times: that is one `sweep`.
-- Look for a built-in rule in the schema before writing a formula. It is several times faster and already tested.
+- To compare values, one `sweep` replaces many runs by hand. To find a target, such as a 60% win rate, sweep wide first and then
+  narrow.
+- Look for a built-in rule in the schema before writing a formula. It is several times faster and already tested. A formula replaces
+  the built-in rule.
 - In Lua, replace a loop with one roll per try by `tries(chance, max)` or `successes(count, chance)`.
-- An error names the field and what is expected. Fix that field; do not switch to a Python script because of an error.
+- An error names the field and what is expected, so it is usually one small fix. If it still fails after a few tries, tell the user
+  and use whatever works.
 - Pass on warnings from the output, for example "best found, not proven" or a possible half or double tempo.
 - A missing formula goes in Lua under `[formulas]`, or use `custom`. If a whole module is missing, say so and ask the user.
 
-## What to promise about speed
+## What to say about speed
 
-Measured on 16 processor threads: 5 million boss fights in 3.7 seconds. The same in Python took about 66 seconds on all cores and
-about 9 minutes as a normal one-core script. Other jobs gain less, and the user's computer will differ. simrun speeds up
+Measured on 16 processor threads: 5 million boss fights in 3.7 seconds. The same in plain Python took about 66 seconds on all cores
+and about 9 minutes as a normal one-core script. Other jobs gain less, and the user's computer will differ. simrun speeds up
 simulations, not the user's game or app.
 
 Reading results, exit codes, Lua, checking a copied formula, very large jobs: [reference.md](reference.md) in this folder.

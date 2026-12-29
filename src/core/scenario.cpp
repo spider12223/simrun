@@ -6,6 +6,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -226,6 +227,15 @@ void set_path(json& root, const std::string& path, double value) {
 }
 
 // --- files ------------------------------------------------------------------
+
+std::optional<double> read_number(const std::string& text) {
+  // strtod also accepts spaces, "+1", hexadecimal, "inf" and "nan", so those are ruled out first.
+  if (text.empty() || text[0] == '+' || text.find_first_not_of("0123456789+-.eE") != std::string::npos) return {};
+  char* end = nullptr;
+  const double x = std::strtod(text.c_str(), &end);
+  if (end != text.c_str() + text.size() || !std::isfinite(x)) return {};
+  return x;
+}
 
 std::string read_file(const fs::path& path) {
   std::ifstream in(path, std::ios::binary);

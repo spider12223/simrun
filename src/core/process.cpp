@@ -24,6 +24,7 @@
 #include <chrono>
 #include <cstring>
 #ifdef __APPLE__
+#include <libproc.h>
 #include <mach-o/dyld.h>
 #else
 #include <sys/prctl.h>
@@ -202,8 +203,20 @@ ChildResult run_child(const std::vector<std::string>& args, double timeout_s, st
       kill(child, SIGKILL);
       break;
     }
+    double wait_ms = std::min(left_ms + 1, 1e9);
+#ifdef __APPLE__
+    // macOS ignores RLIMIT_DATA, so look at the memory that the child really uses, 100 times per second.
+    rusage_info_v2 usage{};
+    if (max_memory_mb > 0 && proc_pid_rusage(child, RUSAGE_INFO_V2, reinterpret_cast<rusage_info_t*>(&usage)) == 0 &&
+        usage.ri_phys_footprint > static_cast<std::uint64_t>(max_memory_mb) << 20) {
+      result.hit_memory_limit = true;
+      kill(child, SIGKILL);
+      break;
+    }
+    wait_ms = std::min(wait_ms, 10.0);
+#endif
     pollfd watch{ends[0], POLLIN, 0};
-    const int ready = poll(&watch, 1, static_cast<int>(std::min(left_ms + 1, 1e9)));
+    const int ready = poll(&watch, 1, static_cast<int>(wait_ms));
     if (ready < 0 && errno != EINTR) break;
     if (ready <= 0) continue;
     const ssize_t got = read(ends[0], buffer, sizeof buffer);

@@ -1,6 +1,6 @@
 # simrun
 
-**Play out a game mechanic a million times in seconds, and get a short, honest answer.**
+**Play out a game mechanic a million times in seconds, and get a short answer.**
 
 > "My boss has 40,000 HP. How often do players beat it, how long does it take, and what if I give it 50,000?"
 
@@ -10,20 +10,23 @@ chance or many steps in it: drop rates, economies, project risk.
 
 ## How much faster is it?
 
-Measured on one Windows 11 PC with 16 processor threads. The Python versions were written separately, and their answers agree.
+Measured on one Windows 11 PC with 16 processor threads, against plain Python (no NumPy or Numba). The Python versions were
+written separately, and their answers agree.
 
 | Job | Python, normal script | Python, all cores | simrun |
 |---|---:|---:|---:|
-| 5 million boss fights, every hit rolled | about 9 min | about 66 s | **3.7 s** |
-| 1 million players' 90-day seasons (8.6 billion kills) | about 13 min | 54 to 92 s | **17 s** |
+| 5 million boss fights, every hit rolled ([file](sim/mod_boss_recommended.toml)) | about 9 min | about 66 s | **3.7 s** |
+| 1 million players' 90-day seasons ([file](sim/game_season_recommended.toml)) | about 7 min | 54 s | **17 s** |
 | 10,000 simple fights | 0.4 s | | **0.015 s** |
 
-So for the two big jobs: **44 and 148 times** as fast as a normal Python script, and **3 to 18 times** as fast as Python that
+So for the two big jobs: **25 and 148 times** as fast as a normal Python script, and **3 and 18 times** as fast as Python that
 already uses every core.
 
 Read that fairly:
 
 - It makes *simulations* faster. It does **not** make your game, mod, app or website itself run faster.
+- Both sides use the same method in every row. Python that rolls dice for all 8.6 billion kills of the seasons takes about 13
+  minutes on one core.
 - The gain depends on the job. Your own Lua formula with dice rolls is slower than the built-in rules.
 - C# or C++ written for exactly one fight can be as fast. simrun saves you writing, compiling and checking it.
 - For a small question a Python script is fine too: 0.4 seconds is not worth a new tool.
@@ -61,9 +64,11 @@ mkdir -p ~/.local/bin && tar -xzf simrun-linux-x64.tar.gz -C ~/.local/bin simrun
 /plugin install simrun@simrun
 ```
 
-**Any other AI assistant**: give it this link: `https://raw.githubusercontent.com/spider12223/simrun/main/skills/simrun/SKILL.md`
+**Any other AI assistant**: give it this link, which always shows the same text:
+`https://raw.githubusercontent.com/spider12223/simrun/v1.1.0/skills/simrun/SKILL.md`
 
-**Remove**: delete the folder (or the one file) you unpacked. simrun leaves nothing else behind.
+**Remove**: delete the folder (or the one file) you unpacked, the PATH entry if you added one, and the plugin with
+`/plugin uninstall simrun@simrun`. The program itself leaves nothing else behind.
 
 ## Try it
 

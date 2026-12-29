@@ -18,6 +18,10 @@ phases = [
   { until_hp_pct = 0, attack = { damage = 70, interval_s = 3.0, hit_chance = 0.8 } },
 ]
 
-[formulas]
-# Lua function body. Inputs: raw (after crit), armor
-damage = "return math.max(1, raw - armor * 0.5)"
+# How armor works in this game: "subtract" (each point removes 0.5 damage), "percent" or "curve".
+[rules]
+armor = "subtract"
+min_damage = 1
+
+# Also possible (see simrun schema combat): spread = 0.15 in an attack for random damage, regen_per_s and heal_on_hit
+# for both sides, enrage = { after_s = 120, damage_mult = 2 } for the boss, and your own damage rule in [formulas].

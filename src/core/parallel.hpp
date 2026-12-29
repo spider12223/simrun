@@ -17,6 +17,20 @@
 
 namespace simrun {
 
+// A thread that is waited for at the end of its scope (std::jthread, which Apple's library does not have).
+class JoiningThread {
+ public:
+  template <class Work>
+  explicit JoiningThread(Work&& work) : thread_(std::forward<Work>(work)) {}
+  JoiningThread(JoiningThread&&) = default;
+  ~JoiningThread() {
+    if (thread_.joinable()) thread_.join();
+  }
+
+ private:
+  std::thread thread_;
+};
+
 // Runs work(0) .. work(count - 1) on a pool of threads. Each thread calls make_worker() once and keeps
 // the returned function, so it can own things that must not be shared (like a Lua state).
 // Store results by run number: then they are identical with any thread count.
@@ -56,7 +70,7 @@ void parallel_runs(std::int64_t count, unsigned threads, MakeWorker make_worker)
   if (threads == 1) {
     loop();
   } else {
-    std::vector<std::jthread> pool;
+    std::vector<JoiningThread> pool;
     for (unsigned t = 0; t < threads; ++t) pool.emplace_back(loop);
   }
   if (error) std::rethrow_exception(error);

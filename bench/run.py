@@ -18,7 +18,7 @@ import tomllib
 HERE = pathlib.Path(__file__).parent
 SIMRUN = sys.argv[1]
 CORES = os.cpu_count()
-text = (HERE.parent / "examples" / "combat.toml").read_text(encoding="utf-8")
+text = (HERE / "combat.toml").read_text(encoding="utf-8")
 builtin_text = text.split("[formulas]")[0]
 # Same answers, but the formula depends on the boss's HP, which is different at every hit.
 changing_text = text.replace("raw - armor * 0.5)", "raw - armor * 0.5 + target_hp_pct * 0)")
@@ -99,7 +99,7 @@ fair = all(abs(out["win_rate"] - p) < 4 * math.sqrt(p * (1 - p) * (1 / runs + 1 
 base, base_all = measured[0][3], measured[1][3]
 lines = [
     "# Speed comparison", "",
-    "The same fight (examples/combat.toml) written three times: plain Python (`bench/combat.py`), plain C#",
+    "The same fight (`bench/combat.toml`) written three times: plain Python (`bench/combat.py`), plain C#",
     "(`bench/csharp`), and simrun. Made by `python bench/run.py <simrun>`.", "",
     f"Computer: {platform.system()} {platform.release()}, {CORES} processor threads, Python {platform.python_version()}, "
     f".NET {subprocess.run(['dotnet', '--version'], capture_output=True, text=True).stdout.strip()}.",
