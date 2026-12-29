@@ -105,6 +105,7 @@ Reply execute(const Options& options, const std::string& toml, const fs::path& b
     if (announce) announce(facts);
 
     std::vector<std::string> warnings;
+    if (!module.repeats && cfg["runs"] != 1) warnings.push_back(module.name + " has nothing random: runs has no effect");
     json results;
     if (options.command == "validate") {
       results = {{"valid", true}};

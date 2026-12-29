@@ -28,12 +28,14 @@ struct Module {
   std::vector<Field> fields = {};          // without the common ones (module, runs, seed, ...)
   std::vector<std::string> headline = {};  // results shown by `simrun sweep`, as JSON pointers; the main one first
   std::int64_t default_runs = 1;
+  bool repeats = true;                     // false: nothing is random, so more runs change nothing
   std::function<void(const json& cfg)> check = [](const json&) {};  // rules a schema cannot express
   std::function<json(Job&)> run = {};
 };
 
 Module combat_module();
 Module timing_module();
+Module path_module();
 
 std::vector<Module>& modules();
 const Module* find_module(const std::string& name);

@@ -1,0 +1,20 @@
+# Can a player with these jump limits get from S to G, and which way is cheapest?
+module = "path"
+movement = "walk"
+jump_height = 3
+jump_distance = 5
+
+map = '''
+..............................
+............................G.
+.........###.............#####
+........................##....
+....##.............###..#.....
+..........~~~~................
+S......#..####....#...........
+########..####...##...########
+########~~####~~~##~~~########
+'''
+
+[tiles]
+"~" = { cost = 4 }      # thorns: passable, but expensive
