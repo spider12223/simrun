@@ -203,7 +203,6 @@ damage = "return math.max(1, raw - armor * 0.5)"
 - `beat`: one steady tempo and WAV files only. Songs with quiet notes between the beats can come out at half or double
   tempo; the answer warns when that is likely.
 - `physics2d`: one round projectile and one box-shaped target per run.
-- macOS: `--max-mem` may not stop a job, because macOS does not enforce that limit.
 - A different build (another compiler or system) can differ in the last digits.
 
 ## Build it yourself
