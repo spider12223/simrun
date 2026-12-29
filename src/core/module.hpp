@@ -32,6 +32,8 @@ struct Module {
   std::function<json(Job&)> run = {};
 };
 
+Module combat_module();
+
 std::vector<Module>& modules();
 const Module* find_module(const std::string& name);
 const std::map<std::string, std::string>& examples();  // module name -> TOML text

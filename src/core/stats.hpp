@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 namespace simrun {
@@ -42,6 +43,15 @@ inline json summarize(std::vector<double> v) {
   const double min = *low, max = *high;
   return {{"mean", tidy(mean)}, {"sd", tidy(sd)},    {"min", tidy(min)}, {"p5", tidy(percentile(0.05))},
           {"p50", tidy(percentile(0.5))}, {"p95", tidy(percentile(0.95))}, {"max", tidy(max)}};
+}
+
+// Summarizes one number of every record that passes the filter.
+template <class Record, class Keep, class Get>
+json summarize_where(const std::vector<Record>& records, Keep keep, Get get) {
+  std::vector<double> values;
+  for (const Record& r : records)
+    if (keep(r)) values.push_back(get(r));
+  return summarize(std::move(values));
 }
 
 // 95% confidence range for "it happened `hits` times out of `total`" (Wilson).
