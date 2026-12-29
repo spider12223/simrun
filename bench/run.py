@@ -118,10 +118,10 @@ lines = [
     f"- simrun with every core against Python with every core is {measured[5][3] / base_all:,.0f}x (Lua formula) or {measured[7][3] / base_all:,.0f}x (built-in formula).",
     "- A script cannot remember anything, so simrun reuses its answer when the same inputs come back. Most damage",
     "  formulas see only a few different inputs. The last row shows the worst case, where inputs never repeat.",
-    "- A formula that rolls dice can never reuse an answer. In the two big simulations in sim/, where every hit or kill
-  rolls dice in Lua, simrun was 12 to 18 times as fast as Python on one core, but only 1.5 to 2 times as fast as
-  Python on every core.
-- simrun also works out ranges and percentiles; the Python and C# versions only work out averages.",
+    "- A formula that rolls dice can never reuse an answer. In the two big simulations in sim/, where every hit or kill",
+    "  rolls dice in Lua, simrun was 12 to 18 times as fast as Python on one core, but only 1.5 to 2 times as fast as",
+    "  Python on every core.",
+    "- simrun also works out ranges and percentiles; the Python and C# versions only work out averages.",
     "- C# compiled for one exact job can match or beat a general engine. simrun's advantage over C# is that nothing",
     "  needs writing or compiling, results are repeatable, and time and memory limits are built in.", "",
 ]
