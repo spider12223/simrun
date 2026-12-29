@@ -246,9 +246,9 @@ std::string hash_text(const std::string& data) {
 static void write(const json& v, int depth, std::string& out) {
   auto structured = [](const json& child) { return child.is_structured() && !child.empty(); };
   const bool nested = std::any_of(v.begin(), v.end(), structured);
-  const std::string line = nested ? "" : v.dump(-1, ' ', false, json::error_handler_t::replace);
+  const std::string line = nested && depth < 3 ? "" : v.dump(-1, ' ', false, json::error_handler_t::replace);
   const bool drawing = v.is_array() && !v.empty() && v[0].is_string() && line.size() > 100;  // map rows read best below each other
-  if (!v.is_structured() || v.empty() || (depth >= 2 && !nested && !drawing)) {
+  if (!v.is_structured() || v.empty() || (depth >= 2 && !nested && !drawing) || (depth >= 3 && line.size() <= 160)) {
     out += line;
     return;
   }

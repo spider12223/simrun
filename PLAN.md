@@ -30,7 +30,7 @@ limited child process, and prints a short JSON result.
 - [x] 3. Speed check against Python and C# (BENCHMARKS.md)
 - [x] 4. timing
 - [x] 5. path
-- [ ] 6. skilltree
+- [x] 6. skilltree
 - [ ] 7. physics2d
 - [ ] 8. beat
 - [ ] 9. sweep

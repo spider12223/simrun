@@ -1,0 +1,20 @@
+# Which 6 points give the most damage per second?
+module = "skilltree"
+budget = 6
+start = ["warrior"]
+
+nodes = [
+  { id = "warrior", stats = { damage = 20 } },
+  { id = "strength_1", links = ["warrior"], stats = { damage = 4 } },
+  { id = "strength_2", links = ["strength_1"], stats = { damage = 4 } },
+  { id = "heavy_blow", cost = 2, links = ["strength_2"], stats = { damage = 14, speed = -0.1 } },
+  { id = "agility_1", links = ["warrior"], stats = { speed = 0.08 } },
+  { id = "agility_2", links = ["agility_1"], stats = { speed = 0.08 } },
+  { id = "flurry", cost = 2, links = ["agility_2"], stats = { speed = 0.35 } },
+  { id = "focus", links = ["agility_1", "strength_1"], stats = { crit = 0.05 } },
+  { id = "deadeye", cost = 2, links = ["focus"], stats = { crit = 0.2 } },
+]
+
+[formulas]
+# stats.x is the sum over all owned nodes. A crit does double damage.
+score = "return stats.damage * (1 + stats.speed) * (1 + math.min(stats.crit, 1))"

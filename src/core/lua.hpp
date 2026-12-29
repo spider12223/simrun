@@ -55,10 +55,17 @@ class Lua {
   // `body` is a function body; `inputs` are its parameter names ("raw, armor").
   Formula compile(const std::string& name, const std::string& inputs, const std::string& body);
 
+  // A read-only view of a table, for giving tables to scripts.
+  sol::table locked(const sol::table& t);
+
+  // How often scripts asked for random numbers so far.
+  std::uint64_t draws() const { return draws_; }
+
   // Calls a formula that must return one normal number. Inputs are numbers or true/false.
   template <class... Args>
+    requires(std::is_arithmetic_v<Args> && ...)
   double number(Formula& f, Args... args) {
-    static_assert(sizeof...(args) <= Formula::kMaxInputs && (std::is_arithmetic_v<Args> && ...));
+    static_assert(sizeof...(args) <= Formula::kMaxInputs);
     Formula::Answer* slot = nullptr;
     std::array<std::uint64_t, Formula::kMaxInputs> inputs{};
     if (!f.answers.empty()) {
@@ -84,6 +91,14 @@ class Lua {
       }
     }
     const std::uint64_t draws_before = draws_;
+    const double x = fresh_number(f, args...);
+    if (slot && draws_ == draws_before) *slot = {inputs, x, true};
+    return x;
+  }
+
+  // The same without looking for earlier answers. Inputs may also be tables.
+  template <class... Args>
+  double fresh_number(const Formula& f, const Args&... args) {
     lua_State* L = state_.lua_state();
     ticks_ = 0;
     f.run.push(L);
@@ -92,7 +107,6 @@ class Lua {
     const double x = lua_type(L, -1) == LUA_TNUMBER ? lua_tonumber(L, -1) : std::numeric_limits<double>::quiet_NaN();
     if (!std::isfinite(x)) bad_number(f, L);
     lua_pop(L, 1);
-    if (slot && draws_ == draws_before) *slot = {inputs, x, true};
     return x;
   }
 
@@ -105,6 +119,7 @@ class Lua {
   static void push(lua_State* L, bool value) { lua_pushboolean(L, value); }
   static void push(lua_State* L, double value) { lua_pushnumber(L, value); }
   static void push(lua_State* L, int value) { lua_pushnumber(L, value); }
+  static void push(lua_State* L, const sol::table& value) { value.push(L); }
   [[noreturn]] static void fail(const Formula& f, lua_State* L);        // the error message is on the stack
   [[noreturn]] static void bad_number(const Formula& f, lua_State* L);  // the wrong answer is on the stack
 
@@ -116,6 +131,7 @@ class Lua {
   Rng* rng_ = &fallback_rng_;
   sol::state state_;
   sol::table safe_;
+  sol::protected_function lock_;
 };
 
 }  // namespace simrun

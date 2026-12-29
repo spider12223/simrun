@@ -19,6 +19,7 @@ static const char* const kSafeEnvironment = R"lua(
       __newindex = function(_, k)
         error("cannot change '" .. tostring(k) .. "': scripts cannot keep values between calls, use 'local'", 2)
       end,
+      __pairs = function(self) return function(_, k) return next(t, k) end, self, nil end,
       __metatable = false,
     })
   end
@@ -37,7 +38,7 @@ static const char* const kSafeEnvironment = R"lua(
     assert = assert, error = error, ipairs = ipairs, next = next, pairs = pairs, select = select,
     tonumber = tonumber, tostring = tostring, type = type, random = random,
     math = lock(safe_math), string = safe_string, table = lock(copy(table, {})), utf8 = lock(copy(utf8, {})),
-  })
+  }), lock
 )lua";
 // shortcut: tostring({}) shows a memory address, so a script that turns that text into a number is not
 // repeatable. Replace tostring if anybody ever needs it for tables.
@@ -61,7 +62,8 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
                                               [this](double low, double high) { return pick(low, high); }));
   sol::protected_function_result safe = state_.safe_script(kSafeEnvironment, sol::script_pass_on_error);
   if (!safe.valid()) throw std::runtime_error(std::string("Lua setup failed: ") + safe.get<sol::error>().what());
-  safe_ = safe.get<sol::table>();
+  safe_ = safe.get<sol::table>(0);
+  lock_ = safe.get<sol::protected_function>(1);
   lua_sethook(L, on_tick, LUA_MASKCOUNT, kInstructionsPerTick);
   limit_ = kMaxMemory;
 }
@@ -92,6 +94,8 @@ void Lua::on_tick(lua_State* L, lua_Debug*) {
   Lua& lua = **static_cast<Lua**>(lua_getextraspace(L));
   if (++lua.ticks_ > kMaxInstructions / kInstructionsPerTick) luaL_error(L, "too many instructions (endless loop?)");
 }
+
+sol::table Lua::locked(const sol::table& t) { return lock_(t).get<sol::table>(); }
 
 Formula Lua::compile(const std::string& name, const std::string& inputs, const std::string& body) {
   // Everything before the body stays on line 1, so line numbers in messages match the scenario text.

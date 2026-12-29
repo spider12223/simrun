@@ -82,12 +82,12 @@ foreach(target simrun simrun_faulty simrun_tests)
 endforeach()
 
 enable_testing()
-foreach(suite core lua process combat timing path)
+foreach(suite core lua process combat timing path skilltree)
   add_test(NAME ${suite} COMMAND simrun_tests --test-suite=${suite} --no-skipped-summary)
 endforeach()
 # Fails if a test sits in no suite, so nothing can be missed by the list above.
 add_test(NAME no_unlisted_suite COMMAND simrun_tests
-  --test-suite-exclude=core,lua,process,combat,timing,path --count)
+  --test-suite-exclude=core,lua,process,combat,timing,path,skilltree --count)
 set_tests_properties(no_unlisted_suite PROPERTIES PASS_REGULAR_EXPRESSION "filters: 0")
 
 install(TARGETS simrun RUNTIME DESTINATION .)
