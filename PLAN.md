@@ -38,7 +38,7 @@ limited child process, and prints a short JSON result.
       request that simrun must also fit regular projects and very large simulations.
 - [x] 9c. Large-scale check: millions of runs, huge maps, big skill trees
 - [x] 10. README, docs/ADDING_A_MODULE.md, install script
-- [ ] Clean build, all tests (release, sanitizer, Linux), install, run from another folder
+- [x] Clean build, all tests (release, sanitizer, Linux), install, run from another folder
 
 ## Part B
 - [ ] Read current Claude Code docs, back up ~/.claude files
