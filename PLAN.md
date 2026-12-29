@@ -41,9 +41,9 @@ limited child process, and prints a short JSON result.
 - [x] Clean build, all tests (release, sanitizer, Linux), install, run from another folder
 
 ## Part B
-- [ ] Read current Claude Code docs, back up ~/.claude files
-- [ ] Skill with one example per module
-- [ ] CLAUDE.md section
-- [ ] Permissions
-- [ ] Hook
-- [ ] Test everything
+- [x] Read current Claude Code docs, back up ~/.claude files
+- [x] Skill with one example per module
+- [x] CLAUDE.md section
+- [x] Permissions
+- [x] Hook
+- [x] Test everything
