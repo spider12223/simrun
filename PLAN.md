@@ -31,7 +31,7 @@ limited child process, and prints a short JSON result.
 - [x] 4. timing
 - [x] 5. path
 - [x] 6. skilltree
-- [ ] 7. physics2d
+- [x] 7. physics2d
 - [ ] 8. beat
 - [ ] 9. sweep
 - [ ] 9b. custom: one Lua function per run, for drop rates and regular (non-game) projects. Added after the

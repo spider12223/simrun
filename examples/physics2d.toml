@@ -1,0 +1,32 @@
+# How often does a thrown bomb hit an enemy behind a low wall, and how far is the enemy pushed?
+module = "physics2d"
+runs = 2000
+seed = 7
+gravity = [0, -20]
+tick_rate = 60
+max_time_s = 4
+
+[projectile]
+position = [0, 1]
+speed = 16
+speed_spread = 1
+angle_deg = 45
+angle_spread_deg = 6
+radius = 0.25
+mass = 1
+bounce = 0.3
+knockback = 6
+
+[target]
+position = [12, 0.76]
+size = [1, 1.5]
+mass = 5
+knockback_resist = 0.25
+
+[[walls]]
+position = [10, -0.5]
+size = [60, 1]
+
+[[walls]]
+position = [8, 1]
+size = [0.5, 2]
