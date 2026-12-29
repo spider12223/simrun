@@ -7,9 +7,9 @@
 #include <format>
 #include <limits>
 #include <memory>
+#include <new>
 #include <numbers>
 #include <queue>
-#include <tuple>
 
 namespace simrun {
 namespace {
@@ -74,6 +74,7 @@ Setup read(const json& cfg) {
     from = stop + 1;
   }
   if (s.cells.empty()) throw ScenarioError("map", "is empty", "rows of tiles");
+  if (s.cells.size() > 4'000'000'000u) throw ScenarioError("map", "is too big", "at most 4 billion tiles");
 
   auto place = [&](const char* field, char letter, const std::vector<Point>& marks) {
     Point p;
@@ -96,14 +97,12 @@ struct Step {
   bool jump;
 };
 
-// A* over (tile, layer). Flying has one layer. Walking has one for the ground and one for every
-// combination of "how many tiles can I still rise" and "how many sideways moves are left" in the air.
+// A* where a tile can have several labels. Walking needs to know how far a jump can still rise and how many
+// sideways moves are left; a label is only kept if no other label of the same tile is as cheap and has at
+// least as much of both, because that one can do everything this one can.
 class Search {
  public:
-  explicit Search(const Setup& setup) : s_(setup), sides_(s_.jump_distance + 1) {
-    layers_ = s_.walk ? 1 + (s_.jump_height + 1) * sides_ : 1;
-    columns_ = (s_.width + kBlock - 1) / kBlock;
-    blocks_.resize(static_cast<std::size_t>(columns_) * static_cast<std::size_t>((s_.height + kBlock - 1) / kBlock));
+  explicit Search(const Setup& setup) : s_(setup), first_(s_.cells.size(), kNone) {
     std::array<bool, 256> present{};
     for (const char c : s_.cells) present[static_cast<unsigned char>(c)] = true;
     for (std::size_t c = 0; c < 256; ++c)
@@ -111,43 +110,40 @@ class Search {
   }
 
   bool solve() {
-    enter(s_.start.x, s_.start.y, kFalling, s_.jump_distance, 0, 0);
+    enter(s_.start.x, s_.start.y, kFalling, s_.jump_distance, 0, kNone, 0, 0);
     while (!open_.empty()) {
       const Entry e = open_.top();
       open_.pop();
-      auto [cost, from] = node(e.x, e.y, e.layer);
-      if (from & kDone) continue;
-      from |= kDone;
+      Label& label = labels_[e.label];
+      if (label.done || label.cost != e.cost) continue;  // finished, or replaced by a better one since
+      const int x = static_cast<int>(label.tile % width()), y = static_cast<int>(label.tile / width());
+      if (beaten(label.tile, label.up, label.side, label.cost, true, e.label)) continue;
+      label.done = true;
       ++explored;
-      const double left = estimate(e.x, e.y);
+      const double left = estimate(x, y);
       if (left < closest_estimate_) {
         closest_estimate_ = left;
-        closest = {e.x, e.y};
+        closest = {x, y};
       }
-      if (e.x == s_.goal.x && e.y == s_.goal.y) {
-        end_ = e;
+      if (x == s_.goal.x && y == s_.goal.y) {
+        end_ = e.label;
         return true;
       }
-      expand(e);
+      expand(x, y, e.label);
     }
     return false;
   }
 
-  double cost() const { return end_.cost; }
+  double cost() { return labels_[end_].cost; }
 
   std::vector<Step> path() {
     std::vector<Step> steps;
-    int x = end_.x, y = end_.y, layer = end_.layer;
-    while (true) {
-      const auto [cost, from] = node(x, y, layer);
-      const auto direction = (from >> 24) & 15u;
-      if (direction == kStart) break;
-      const int dx = static_cast<int>(direction % 3) - 1, dy = static_cast<int>(direction / 3) - 1;
-      const int before = static_cast<int>(from & 0xFFFFFFu);
-      steps.push_back({{x, y}, dx, dy, s_.at(x, y).cost * length(dx, dy), s_.walk && before == 0 && dy < 0});
-      x -= dx;
-      y -= dy;
-      layer = before;
+    for (std::uint32_t i = end_; labels_[i].before != kNone; i = labels_[i].before) {
+      const Label& l = labels_[i];
+      const int x = static_cast<int>(l.tile % width()), y = static_cast<int>(l.tile / width());
+      const std::uint32_t from = labels_[l.before].tile;
+      const bool grounded = s_.solid(static_cast<int>(from % width()), static_cast<int>(from / width()) + 1);
+      steps.push_back({{x, y}, l.dx, l.dy, s_.at(x, y).cost * length(l.dx, l.dy), s_.walk && grounded && l.dy < 0});
     }
     std::reverse(steps.begin(), steps.end());
     return steps;
@@ -157,39 +153,44 @@ class Search {
   Point closest;
 
  private:
-  static constexpr int kBlock = 32, kFalling = -1;
-  static constexpr std::uint32_t kDone = 1u << 31, kStart = 9;
+  static constexpr int kFalling = -1;
+  static constexpr std::uint32_t kNone = 0xFFFFFFFF;
+  struct Label {
+    double cost;
+    std::uint32_t tile, before, next;  // next: another label of the same tile
+    std::int8_t up, side;              // rises left (-1 = falling), sideways moves left
+    std::int8_t dx : 3, dy : 3;        // the step that led here
+    bool done;
+  };
   struct Entry {
     double total, cost;
-    int x, y, layer;
+    std::uint32_t label;
     // Best total first; among equals the one furthest along; then a fixed order, so paths are repeatable.
     bool operator<(const Entry& o) const {
       if (total != o.total) return total > o.total;
       if (cost != o.cost) return cost < o.cost;
-      return std::tie(y, x, layer) > std::tie(o.y, o.x, o.layer);
+      return label > o.label;
     }
   };
-  // Memory is only used for the parts of the map that the search really reaches.
-  struct Block {
-    std::vector<double> cost;
-    std::vector<std::uint32_t> from;  // layer before (24 bits), direction (4 bits), finished (1 bit)
-  };
-  struct Node {
-    double& cost;
-    std::uint32_t& from;
+  // Grows in pieces, so nothing is ever copied and references stay valid.
+  class Labels {
+   public:
+    Label& operator[](std::uint32_t i) { return pieces_[i >> kBits][i & ((1u << kBits) - 1)]; }
+    std::uint32_t add(const Label& label) {
+      if (count_ == kNone) throw std::bad_alloc();
+      if (count_ >> kBits == pieces_.size()) pieces_.push_back(std::make_unique_for_overwrite<Label[]>(std::size_t{1} << kBits));
+      (*this)[count_] = label;
+      return count_++;
+    }
+
+   private:
+    static constexpr int kBits = 16;
+    std::vector<std::unique_ptr<Label[]>> pieces_;
+    std::uint32_t count_ = 0;
   };
 
   static double length(int dx, int dy) { return dx != 0 && dy != 0 ? std::numbers::sqrt2 : 1.0; }
-
-  Node node(int x, int y, int layer) {
-    auto& block = blocks_[static_cast<std::size_t>(y / kBlock) * static_cast<std::size_t>(columns_) + static_cast<std::size_t>(x / kBlock)];
-    if (!block) {
-      const std::size_t size = static_cast<std::size_t>(kBlock * kBlock) * static_cast<std::size_t>(layers_);
-      block = std::make_unique<Block>(Block{std::vector<double>(size, std::numeric_limits<double>::infinity()), std::vector<std::uint32_t>(size)});
-    }
-    const std::size_t i = static_cast<std::size_t>((y % kBlock) * kBlock + x % kBlock) * static_cast<std::size_t>(layers_) + static_cast<std::size_t>(layer);
-    return {block->cost[i], block->from[i]};
-  }
+  std::uint32_t width() const { return static_cast<std::uint32_t>(s_.width); }
 
   // The cheapest imaginable rest of the way: never too high, so the answer is the true best path.
   double estimate(int x, int y) const {
@@ -198,37 +199,52 @@ class Search {
     return (straight ? dx + dy : std::max(dx, dy) + (std::numbers::sqrt2 - 1) * std::min(dx, dy)) * cheapest_;
   }
 
-  void enter(int x, int y, int up, int side, double cost, std::uint32_t from_direction, int from_layer = -1) {
-    const int layer = !s_.walk || s_.solid(x, y + 1) ? 0 : 1 + (up + 1) * sides_ + side;
-    auto [best, from] = node(x, y, layer);
-    if ((from & kDone) || cost >= best) return;
-    best = cost;
-    from = from_layer < 0 ? kStart << 24 : static_cast<std::uint32_t>(from_layer) | from_direction << 24;
-    open_.push({cost + estimate(x, y), cost, x, y, layer});
+  bool beaten(std::uint32_t tile, int up, int side, double cost, bool only_done, std::uint32_t self) {
+    for (std::uint32_t i = first_[tile]; i != kNone; i = labels_[i].next) {
+      const Label& l = labels_[i];
+      if (i != self && (l.done || !only_done) && l.cost <= cost && l.up >= up && l.side >= side) return true;
+    }
+    return false;
   }
 
-  void expand(const Entry& e) {
+  void enter(int x, int y, int up, int side, double cost, std::uint32_t before, int dx, int dy) {
+    if (!s_.walk) up = side = 0;
+    else if (s_.solid(x, y + 1)) up = s_.jump_height, side = s_.jump_distance;  // on the ground
+    const std::uint32_t tile = static_cast<std::uint32_t>(y) * width() + static_cast<std::uint32_t>(x);
+    if (beaten(tile, up, side, cost, false, kNone)) return;
+    Label label{cost, tile, before, kNone, static_cast<std::int8_t>(up), static_cast<std::int8_t>(side), static_cast<std::int8_t>(dx), static_cast<std::int8_t>(dy), false};
+    // Take the place of a worse label nobody has used yet.
+    std::uint32_t at = first_[tile];
+    while (at != kNone && (labels_[at].done || labels_[at].cost < cost || labels_[at].up > up || labels_[at].side > side)) at = labels_[at].next;
+    if (at != kNone) {
+      label.next = labels_[at].next;
+      labels_[at] = label;
+    } else {
+      label.next = first_[tile];
+      at = first_[tile] = labels_.add(label);
+    }
+    open_.push({cost + estimate(x, y), cost, at});
+  }
+
+  void expand(int x0, int y0, std::uint32_t before) {
+    const Label from = labels_[before];
     auto go = [&](int dx, int dy, int up, int side) {
-      const int x = e.x + dx, y = e.y + dy;
-      if (s_.solid(x, y)) return;
-      enter(x, y, up, side, e.cost + s_.at(x, y).cost * length(dx, dy), static_cast<std::uint32_t>((dy + 1) * 3 + dx + 1), e.layer);
+      const int x = x0 + dx, y = y0 + dy;
+      if (!s_.solid(x, y)) enter(x, y, up, side, from.cost + s_.at(x, y).cost * length(dx, dy), before, dx, dy);
     };
-    const bool above = !s_.solid(e.x, e.y - 1);
+    const bool above = !s_.solid(x0, y0 - 1), ground = s_.solid(x0, y0 + 1);
     if (!s_.walk) {
-      const bool below = !s_.solid(e.x, e.y + 1);
       go(0, -1, 0, 0);
       go(0, 1, 0, 0);
       for (const int dx : {-1, 1}) {
-        if (s_.solid(e.x + dx, e.y)) continue;
+        if (s_.solid(x0 + dx, y0)) continue;
         go(dx, 0, 0, 0);
         if (s_.diagonal && above) go(dx, -1, 0, 0);
-        if (s_.diagonal && below) go(dx, 1, 0, 0);
+        if (s_.diagonal && !ground) go(dx, 1, 0, 0);
       }
       return;
     }
-    const bool ground = e.layer == 0;
-    const int up = ground ? s_.jump_height : (e.layer - 1) / sides_ - 1;
-    const int side = ground ? s_.jump_distance : (e.layer - 1) % sides_;
+    const int up = from.up, side = from.side;
     if (up > 0 && above) {
       go(0, -1, up - 1, side);
       if (side > 0)
@@ -241,19 +257,19 @@ class Search {
     go(0, 1, kFalling, side);
     if (side == 0) return;
     for (const int dx : {-1, 1}) {
-      if (s_.solid(e.x + dx, e.y)) continue;
+      if (s_.solid(x0 + dx, y0)) continue;
       if (up >= 0) go(dx, 0, 0, side - 1);  // sideways at the top of the jump
       go(dx, 1, kFalling, side - 1);
     }
   }
 
   const Setup& s_;
-  int sides_, layers_ = 1, columns_ = 1;
   double cheapest_ = std::numeric_limits<double>::infinity();
   double closest_estimate_ = std::numeric_limits<double>::infinity();
-  std::vector<std::unique_ptr<Block>> blocks_;
+  std::vector<std::uint32_t> first_;  // per tile: its first label
+  Labels labels_;
   std::priority_queue<Entry> open_;
-  Entry end_{};
+  std::uint32_t end_ = kNone;
 };
 
 json run(Job& job) {

@@ -36,7 +36,7 @@ limited child process, and prints a short JSON result.
 - [x] 9. sweep
 - [ ] 9b. custom: one Lua function per run, for drop rates and regular (non-game) projects. Added after the
       request that simrun must also fit regular projects and very large simulations.
-- [ ] 9c. Large-scale check: millions of runs, huge maps, big skill trees
+- [x] 9c. Large-scale check: millions of runs, huge maps, big skill trees
 - [ ] 10. README, docs/ADDING_A_MODULE.md, install script
 - [ ] Clean build, all tests (release, sanitizer, Linux), install, run from another folder
 

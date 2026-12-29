@@ -122,6 +122,9 @@ lines = [
     "- C# compiled for one exact job can match or beat a general engine. simrun's advantage over C# is that nothing",
     "  needs writing or compiling, results are repeatable, and time and memory limits are built in.", "",
 ]
-(HERE.parent / "BENCHMARKS.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
+target = HERE.parent / "BENCHMARKS.md"
+marker = "## Very large jobs"  # that part belongs to large.py
+rest = target.read_text(encoding="utf-8").partition(marker) if target.exists() else ("", "", "")
+target.write_text("\n".join(lines) + "\n" + rest[1] + rest[2], encoding="utf-8", newline="\n")
 print(f"exact agreement: {same}, statistical agreement: {fair}", file=sys.stderr)
 sys.exit(0 if same and fair else 1)

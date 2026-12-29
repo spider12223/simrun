@@ -174,6 +174,27 @@ TEST_CASE("A* finds the same cheapest cost as a separate slow solver on 400 rand
   CHECK(found > 100);
 }
 
+TEST_CASE("jumping across a big open world does not explore pointless jump states") {
+  // 600 x 200 tiles of floors with holes. Every tile has 145 possible jump states, of which very few matter.
+  simrun::Rng rng(3, 0);
+  std::string map;
+  for (int y = 0; y < 200; ++y) {
+    for (int x = 0; x < 600; ++x) {
+      const bool ends = (y == 198 && x == 0) || (y == 2 && x == 599);
+      map += ends ? (x == 0 ? 'S' : 'G') : y == 199 || (y % 4 == 3 && rng.chance(0.8)) ? '#' : '.';
+    }
+    map += '\n';
+  }
+  TempDir dir;
+  dir.write("m.txt", map);
+  simrun::Options options;
+  options.command = "run";
+  auto reply = simrun::execute(options, "module = 'path'\nmovement = 'walk'\njump_height = 11\njump_distance = 11\nmap_file = 'm.txt'", dir.path);
+  INFO(reply.body.dump());
+  CHECK(reply.body["results"]["found"] == true);
+  CHECK(reply.body["results"]["states_explored"].get<double>() < 600 * 200 * 8);
+}
+
 TEST_CASE("the same map gives the same path every time") {
   const std::vector<std::string> open(20, std::string(20, '.'));
   auto rows = open;

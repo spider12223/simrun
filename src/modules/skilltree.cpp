@@ -44,7 +44,6 @@ Setup read(const json& cfg) {
   Setup s;
   s.budget = cfg["budget"];
   s.max_builds = cfg["max_builds"];
-  s.iterations = cfg["iterations"];
   s.score = cfg["formulas"]["score"];
   if (cfg.contains("nodes") == cfg.contains("nodes_file"))
     throw ScenarioError("nodes", cfg.contains("nodes") ? "is given together with nodes_file" : "is missing", "either nodes or nodes_file");
@@ -56,6 +55,8 @@ Setup read(const json& cfg) {
     if (raw.is_discarded()) throw ScenarioError("nodes_file", "is not valid JSON", "a JSON list of nodes");
     nodes = validate({{"nodes", std::move(raw)}}, table("", "", {nodes_field()}), {})["nodes"];
   }
+
+  s.iterations = cfg.value("iterations", std::max<std::int64_t>(20000, 200 * static_cast<std::int64_t>(nodes.size())));
 
   std::unordered_map<std::string, int> ids;
   std::unordered_map<std::string, std::size_t> stats;
@@ -463,7 +464,7 @@ Module skilltree_module() {
                             ". stats.damage is the sum over all owned nodes, points the points spent, has.node_id is true if owned."),
       }),
       integer("max_builds", "Up to this many builds are checked completely.").range(0, 1e9).def(2000000),
-      integer("iterations", "Steps per random search.").range(1, 1e9).def(20000),
+      integer("iterations", "Steps per random search. Default: 200 per node, at least 20000.").range(1, 1e9).optional(),
   };
   m.headline = {"/best_score", "/points_used", "/proof"};
   m.default_runs = 16;
