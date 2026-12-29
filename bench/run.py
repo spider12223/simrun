@@ -118,15 +118,14 @@ lines = [
     f"- simrun with every core against Python with every core is {measured[5][3] / base_all:,.0f}x (Lua formula) or {measured[7][3] / base_all:,.0f}x (built-in formula).",
     "- A script cannot remember anything, so simrun reuses its answer when the same inputs come back. Most damage",
     "  formulas see only a few different inputs. The last row shows the worst case, where inputs never repeat.",
-    "- A formula that rolls dice can never reuse an answer. In the two big simulations in sim/, where every hit or kill",
-    "  rolls dice in Lua, simrun was 12 to 18 times as fast as Python on one core, but only 1.5 to 2 times as fast as",
-    "  Python on every core.",
+    "- A formula that rolls dice can never reuse an answer, so it is slower. Damage spread, crits and three kinds of armor",
+    "  are built in, so most fights need no formula at all.",
     "- simrun also works out ranges and percentiles; the Python and C# versions only work out averages.",
     "- C# compiled for one exact job can match or beat a general engine. simrun's advantage over C# is that nothing",
     "  needs writing or compiling, results are repeatable, and time and memory limits are built in.", "",
 ]
 target = HERE.parent / "BENCHMARKS.md"
-marker = "## Very large jobs"  # that part belongs to large.py
+marker = "## Two game updates"  # the parts from here on belong to updates.py and large.py
 rest = target.read_text(encoding="utf-8").partition(marker) if target.exists() else ("", "", "")
 target.write_text("\n".join(lines) + "\n" + rest[1] + rest[2], encoding="utf-8", newline="\n")
 print(f"exact agreement: {same}, statistical agreement: {fair}", file=sys.stderr)

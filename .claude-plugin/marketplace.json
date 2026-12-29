@@ -1,0 +1,12 @@
+{
+  "name": "simrun",
+  "description": "The simrun skill: fast, repeatable game and mod simulations.",
+  "owner": { "name": "spider12223", "url": "https://github.com/spider12223" },
+  "plugins": [
+    {
+      "name": "simrun",
+      "source": "./",
+      "description": "Answers game and mod balance questions by playing them out thousands or millions of times."
+    }
+  ]
+}

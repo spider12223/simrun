@@ -13,28 +13,19 @@ max_time_s = 900
 [player]
 hp = 500
 armor = 70
-attack = { damage = 95, interval_s = 0.2, hit_chance = 0.9 }
+armor_factor = 0.75      # Expert mode: each point of defense removes 0.75 damage
+heal_on_hit = 1.1
+attack = { damage = 95, spread = 0.15, interval_s = 0.2, hit_chance = 0.9, crit_chance = 0.24 }
 
 [boss]
 hp = 40000
 armor = 50
+enrage = { after_s = 180, growth_per_min = 1 }      # after 3 minutes: +100% damage per minute
 phases = [
-  { until_hp_pct = 60, attack = { damage = 110, interval_s = 1.2, hit_chance = 0.12 } },
-  { until_hp_pct = 25, attack = { damage = 130, interval_s = 1.1, hit_chance = 0.14 } },
-  { until_hp_pct = 0, armor = 30, attack = { damage = 150, interval_s = 0.9, hit_chance = 0.15 } },
+  { until_hp_pct = 60, attack = { damage = 110, spread = 0.15, interval_s = 1.2, hit_chance = 0.12 } },
+  { until_hp_pct = 25, attack = { damage = 130, spread = 0.15, interval_s = 1.1, hit_chance = 0.14 } },
+  { until_hp_pct = 0, armor = 30, attack = { damage = 150, spread = 0.15, interval_s = 0.9, hit_chance = 0.15 } },
 ]
 
-[formulas]
-damage = '''
-local random = random
-local hit = raw * (0.85 + 0.3 * random())
-if is_player then
-  hit = hit - armor * 0.5
-  if hit < 1 then hit = 1 end
-  if random() < 0.24 then hit = hit * 2 end                    -- 24% crit chance
-  return hit
-end
-if time > 180 then hit = hit * (1 + (time - 180) / 60) end     -- enrage after 3 minutes
-return math.max(1, hit - armor * 0.75)
-'''
-heal = "return is_player and 1.1 or 0"
+[rules]
+crit_after_armor = true

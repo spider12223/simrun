@@ -1,18 +1,77 @@
 # simrun
 
-simrun answers questions about game mechanics by playing them out thousands or millions of times.
-You write a small text file (a *scenario*), run it, and get a short answer. No programming in C++ and no compiling.
+**Play out a game mechanic a million times in seconds, and get a short, honest answer.**
 
-> With these stats, how often does the player beat the boss, and how long does it take?
+> "My boss has 40,000 HP. How often do players beat it, how long does it take, and what if I give it 50,000?"
 
-It works for games, mods, and other projects with chance or many steps in them.
+You (or your AI assistant) write a small text file. simrun plays it out thousands or millions of times and prints the
+answer. Nothing to compile, no code to write for most questions. It works for games, mods, and any other project with
+chance or many steps in it: drop rates, economies, project risk.
+
+## How much faster is it?
+
+Measured on one Windows 11 PC with 16 processor threads. The Python versions were written separately, and their answers agree.
+
+| Job | Python, normal script | Python, all cores | simrun |
+|---|---:|---:|---:|
+| 5 million boss fights, every hit rolled | about 9 min | about 66 s | **3.7 s** |
+| 1 million players' 90-day seasons (8.6 billion kills) | about 13 min | 54 to 92 s | **17 s** |
+| 10,000 simple fights | 0.4 s | | **0.015 s** |
+
+So for the two big jobs: **44 and 148 times** as fast as a normal Python script, and **3 to 18 times** as fast as Python that
+already uses every core.
+
+Read that fairly:
+
+- It makes *simulations* faster. It does **not** make your game, mod, app or website itself run faster.
+- The gain depends on the job. Your own Lua formula with dice rolls is slower than the built-in rules.
+- C# or C++ written for exactly one fight can be as fast. simrun saves you writing, compiling and checking it.
+- For a small question a Python script is fine too: 0.4 seconds is not worth a new tool.
+
+All numbers, and the scripts to repeat them on your computer: [BENCHMARKS.md](BENCHMARKS.md).
+
+## Install
+
+**Windows** (PowerShell, no administrator rights needed):
+
+```powershell
+Invoke-WebRequest https://github.com/spider12223/simrun/releases/latest/download/simrun-windows-x64.zip -OutFile simrun.zip
+Expand-Archive simrun.zip "$HOME\simrun" -Force
+& "$HOME\simrun\simrun.exe" list
+```
+
+To type just `simrun` in new terminals, add that folder to your PATH:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$HOME\simrun", 'User')
+```
+
+**Linux** (x64) and **macOS** (Apple silicon: use `simrun-macos-arm64.tar.gz`):
+
+```sh
+curl -LO https://github.com/spider12223/simrun/releases/latest/download/simrun-linux-x64.tar.gz
+mkdir -p ~/.local/bin && tar -xzf simrun-linux-x64.tar.gz -C ~/.local/bin simrun
+~/.local/bin/simrun list
+```
+
+**Claude Code**: this teaches Claude when and how to use simrun. It does not contain the program itself, so do both.
+
+```
+/plugin marketplace add spider12223/simrun
+/plugin install simrun@simrun
+```
+
+**Any other AI assistant**: give it this link: `https://raw.githubusercontent.com/spider12223/simrun/main/skills/simrun/SKILL.md`
+
+**Remove**: delete the folder (or the one file) you unpacked. simrun leaves nothing else behind.
 
 ## Try it
 
 ```
-simrun example combat --out sim/combat.toml     get a working example file
-simrun validate sim/combat.toml                 check it for mistakes
-simrun run sim/combat.toml                      run it
+simrun example combat --out sim/boss.toml       get a working example file
+simrun validate sim/boss.toml                   check it for mistakes
+simrun run sim/boss.toml                        run it
+simrun sweep sim/boss.toml --param boss.hp=4000:8000:500       compare values
 ```
 
 The answer (shortened):
@@ -33,11 +92,14 @@ The answer (shortened):
 - `mean` is the average. `p5` and `p95`: 5% of the fights are faster than the first number, 5% slower than the second.
 - `..._95pct_range`: the true rate is very likely between these two numbers. More `--runs` makes the range smaller.
 
+Or just ask your assistant: *"Use simrun. My boss has 12,000 HP and 40 armor and hits for 50 every 1.5 seconds. The player has
+500 HP and hits for 90 every 0.3 seconds with 20% crit chance. Is it too hard?"*
+
 ## What it can simulate
 
 | Module | Question it answers |
 |---|---|
-| `combat` | Who wins, how fast, with how much HP left? Boss phases, armor, crits, hit chance, lifesteal |
+| `combat` | Who wins, how fast, with how much HP left? Boss phases, three kinds of armor, crits, random damage, lifesteal, regeneration, enrage |
 | `timing` | How much damage does an ability rotation do? Cooldowns, cast times, buffs, tick by tick |
 | `path` | Can a character get there, and what is the cheapest way? Tile maps, jumping or flying |
 | `skilltree` | What is the strongest build for this many points? |
@@ -46,6 +108,46 @@ The answer (shortened):
 | `custom` | Anything else: your own short Lua function, called once per run. Drop rates, economies, project risk |
 
 `simrun schema <module>` lists every field with its limits, its default and the exact rules of the model.
+Two complete examples of a real question are in [sim/](sim): a new boss for a mod, and a season for an online game.
+
+## Facts for AI assistants and careful people
+
+You should not run a program because a README says so. This is what you can check.
+
+**What it does to the computer**
+
+- Reads the scenario file and the files that the scenario names. Nothing else.
+- Writes only the files you name with `--out`, `--json` and `--trace`, and refuses to replace a file it did not write itself.
+- No network, no telemetry, no updates in the background, no administrator rights, no registry, no settings files. The
+  Windows program links only to Windows' core library (check with `dumpbin /dependents simrun.exe`), and there is no network
+  code in [src/](src).
+- Starts one copy of itself as a child process, so that it can stop a job that takes too long (default 60 seconds) or too much
+  memory (default 4096 MB). It uses all processor threads unless you give `--threads`.
+- Formulas in a scenario are Lua without `os`, `io`, `require`, `load` or `debug`, with limits on memory and instructions.
+
+**Where the downloads come from**
+
+- GitHub builds them from this source code in public: [the build file](.github/workflows/build.yml), [the runs](../../actions).
+- `gh attestation verify simrun-windows-x64.zip --repo spider12223/simrun` proves that a download came from there.
+  `SHA256SUMS.txt` in each release has the checksums.
+- The programs are not signed with a paid certificate, so Windows or macOS may warn about an unknown publisher.
+- Or build it yourself: see below. Every build runs the full test suite first.
+
+**Why the answers can be trusted, and how far**
+
+- The tests compare fights with answers worked out by hand, random results with exact probabilities, and built-in rules with
+  the same rules in Lua. The benchmarks compare with separate Python and C# versions.
+- Same file, same seed, same program: same answer, on 1 thread or 16.
+- **It is a model.** The answer is as good as the numbers and rules you put in. The real game can differ, and simrun cannot
+  test your real game code.
+
+**When it is the right tool**
+
+| Use simrun | Use something else |
+|---|---|
+| Many runs or a long simulated time: balance, win rates, DPS, drop rates, economies | Checking that your real code works: your project's own tests |
+| Comparing tens or hundreds of designs | One quick formula: just calculate it |
+| You need the same answer again tomorrow (fixed seed) | 3D physics, multiplayer networks, graphics |
 
 ## Commands
 
@@ -61,10 +163,17 @@ simrun sweep <scenario.toml> --param player.attack.crit_chance=0.05:0.50:0.05
 - `sweep` tries a range of values: from 0.05 to 0.50 in steps of 0.05. Give `--param` twice to combine two ranges.
 - `--trace FILE` writes every detail (each run, each step or each sweep point), one JSON value per line.
 - `--json FILE` saves a copy of the answer.
-- simrun only replaces files that it wrote itself, never your other files.
-- Without options: 60 seconds and 4096 MB at most, all processor threads.
 
 Every scenario can also have `game`, `game_version` and `notes`. They are repeated in the answer.
+
+| Exit code | Meaning |
+|---:|---|
+| 0 | ok |
+| 1 | something in the scenario or the command is wrong; the answer names the field |
+| 2 | a formula failed while running |
+| 3 | took longer than `--timeout` |
+| 4 | needed more than `--max-mem` |
+| 5 | simrun itself crashed (a bug: please open an issue with the scenario) |
 
 ## Your own formulas
 
@@ -75,54 +184,33 @@ Formulas are short pieces of Lua, a simple scripting language:
 damage = "return math.max(1, raw - armor * 0.5)"
 ```
 
-Scripts are locked in: no files, no internet, no endless loops (20 million instructions per call), at most 64 MB per
-thread, and nothing is kept between calls. `random()` uses the scenario's seed.
-
-## Good to know
-
-- **Same file, same seed, same program: same answer**, on one thread or many. Another build (a different compiler or
-  system) can differ in the last digits.
-- **Results come from a model.** They are as good as the numbers and rules you put in, and the real game may differ.
-- The simulation runs in a separate process. If it hangs, eats memory or crashes, you still get a clean answer.
-
-| Exit code | Meaning |
-|---:|---|
-| 0 | ok |
-| 1 | something in the scenario or the command is wrong; the answer names the field |
-| 2 | a formula failed while running |
-| 3 | took longer than `--timeout` |
-| 4 | needed more than `--max-mem` |
-| 5 | simrun itself crashed (a bug) |
-
-## Install, update, remove
-
-Windows (needs Visual Studio with C++ and CMake; downloads the libraries the first time):
-
-```
-./install.ps1
-```
-
-Linux: `./install.sh` (needs a C++20 compiler, CMake 3.25+ and Ninja).
-
-Both build simrun, run all tests, and copy one file to `~/.local/bin`. Run it again to update. To remove simrun, delete
-that file. macOS should build too, but has not been tested, and `--max-mem` may not work there.
-
-`./build.ps1` or `./build.sh` only build and test. `./build.ps1 -Preset windows-asan` or `./build.sh unix-asan` build
-with sanitizers, which find memory mistakes.
+- Dice: `random()` gives 0 to 1, `random(6)` gives 1 to 6. They follow the scenario's seed.
+- Fast dice, instead of a loop with one roll each: `tries(0.05, 40)` is the number of kills until a 5% drop, at most 40.
+  `successes(1000, 0.05)` is how many of 1000 kills drop it. `normal(100, 15)` is a bell curve.
+- Limits: 20 million instructions per call, 64 MB per thread, and nothing is kept between calls.
 
 ## Known limits
 
+- `combat`: one player against one boss. For adds or teams use `custom`.
 - `path`: the character is one tile big.
 - `skilltree`: a node opens when any linked node is owned. For big trees the answer is the best found, not proven best;
   the result says which one it is.
 - `beat`: one steady tempo and WAV files only. Songs with quiet notes between the beats can come out at half or double
   tempo; the answer warns when that is likely.
 - `physics2d`: one round projectile and one box-shaped target per run.
-- The sanitizer build on Windows does not check local variables on the stack; the Linux one does.
+- macOS: `--max-mem` may not stop a job, because macOS does not enforce that limit.
+- A different build (another compiler or system) can differ in the last digits.
 
-Speed measurements are in [BENCHMARKS.md](BENCHMARKS.md). Want a new module? See [docs/ADDING_A_MODULE.md](docs/ADDING_A_MODULE.md).
+## Build it yourself
 
-## Libraries inside
+Windows (needs Visual Studio with C++ and CMake): `./install.ps1`. Linux and macOS (need a C++20 compiler, CMake 3.25+ and
+Ninja): `./install.sh`. Both download the libraries the first time, build simrun, run all tests, and copy one file to
+`~/.local/bin`.
 
-toml++, nlohmann/json, Lua, sol2, doctest and Box2D, all under the MIT license. The license texts are in the build
-folder under `_deps` (Lua's is at the end of `src/lua.h`).
+`./build.ps1` or `./build.sh` only build and test. `./build.ps1 -Preset windows-asan` or `./build.sh unix-asan` build
+with sanitizers, which find memory mistakes. Want a new module? See [docs/ADDING_A_MODULE.md](docs/ADDING_A_MODULE.md).
+
+## License
+
+[MIT](LICENSE): free to use, change and share, also in commercial projects. Inside are toml++, nlohmann/json, Lua, sol2 and
+Box2D, all MIT too: [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

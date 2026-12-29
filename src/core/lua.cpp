@@ -36,7 +36,8 @@ static const char* const kSafeEnvironment = R"lua(
   strings.__metatable = false
   return lock({
     assert = assert, error = error, ipairs = ipairs, next = next, pairs = pairs, select = select,
-    tonumber = tonumber, tostring = tostring, type = type, random = random,
+    tonumber = tonumber, tostring = tostring, type = type,
+    random = random, tries = tries, successes = successes, normal = normal,
     math = lock(safe_math), string = safe_string, table = lock(copy(table, {})), utf8 = lock(copy(utf8, {})),
   }), lock
 )lua";
@@ -58,6 +59,9 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
     lua_pop(L, 1);
   }
   lua_register(L, "random", random);
+  lua_register(L, "tries", tries);
+  lua_register(L, "successes", successes);
+  lua_register(L, "normal", normal);
   sol::protected_function_result safe = state_.safe_script(kSafeEnvironment, sol::script_pass_on_error);
   if (!safe.valid()) throw std::runtime_error(std::string("Lua setup failed: ") + safe.get<sol::error>().what());
   safe_ = safe.get<sol::table>(0);
@@ -82,6 +86,34 @@ int Lua::random(lua_State* L) {
   return 1;
 }
 
+int Lua::tries(lua_State* L) {
+  Lua& lua = **static_cast<Lua**>(lua_getextraspace(L));
+  const double chance = luaL_checknumber(L, 1), most = std::floor(luaL_optnumber(L, 2, 9e15));
+  if (!(chance > 0) && lua_isnoneornil(L, 2)) return luaL_error(L, "tries(chance) never succeeds with this chance, give a maximum: tries(chance, max)");
+  if (!(most >= 1)) return luaL_error(L, "tries(chance, max) needs a max of at least 1");
+  ++lua.draws_;
+  lua_pushnumber(L, lua.rng_->tries(chance, most));
+  return 1;
+}
+
+int Lua::successes(lua_State* L) {
+  Lua& lua = **static_cast<Lua**>(lua_getextraspace(L));
+  const double count = std::floor(luaL_checknumber(L, 1)), chance = luaL_checknumber(L, 2);
+  if (!(count >= 0 && count <= 1e9)) return luaL_error(L, "successes(count, chance) needs a count from 0 to 1000000000");
+  ++lua.draws_;
+  lua_pushnumber(L, lua.rng_->successes(count, chance));
+  return 1;
+}
+
+int Lua::normal(lua_State* L) {
+  Lua& lua = **static_cast<Lua**>(lua_getextraspace(L));
+  const double mean = luaL_optnumber(L, 1, 0), sd = luaL_optnumber(L, 2, 1);
+  if (!(sd >= 0)) return luaL_error(L, "normal(mean, sd) needs an sd of 0 or more");
+  ++lua.draws_;
+  lua_pushnumber(L, mean + sd * lua.rng_->normal());
+  return 1;
+}
+
 void* Lua::allocate(void* self, void* block, std::size_t old_size, std::size_t new_size) {
   Lua& lua = *static_cast<Lua*>(self);
   if (!block) old_size = 0;  // then Lua passes the kind of object here, not a size
@@ -103,32 +135,57 @@ void Lua::on_tick(lua_State* L, lua_Debug*) {
 
 sol::table Lua::locked(const sol::table& t) { return lock_(t).get<sol::table>(); }
 
+// Everything in the safe environment. A name missing here still works, only a little slower.
+static const char* const kSafeNames[]{"assert", "error", "ipairs", "next", "pairs", "select", "tonumber", "tostring", "type",
+                                      "random", "tries", "successes", "normal", "math", "string", "table", "utf8"};
+
+// The names (and other words) that appear in a piece of code.
+static std::vector<std::string> words(const std::string& code) {
+  std::vector<std::string> out(1);
+  for (const char c : code)
+    if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') out.back() += c;
+    else if (!out.back().empty()) out.emplace_back();
+  if (out.back().empty()) out.pop_back();
+  return out;
+}
+
 Formula Lua::compile(const std::string& name, const std::string& inputs, const std::string& body) {
+  const auto names = words(inputs), mentioned = words(body);
+  const auto uses = [&](const std::string& word) { return std::find(mentioned.begin(), mentioned.end(), word) != mentioned.end(); };
+
   // Everything before the body stays on line 1, so line numbers in messages match the scenario text.
-  const std::string code = "local " + inputs + " = ...; " + body;
+  const std::string plain = "local " + inputs + " = ...; " + body;
+  // The same body as an inner function that gets the safe functions it uses (random, math, ...) as constants.
+  // That saves two table look-ups at every use, which counts in loops that run millions of times.
+  std::string constants, values;
+  for (const std::string key : kSafeNames) {
+    if (!uses(key)) continue;
+    constants += (constants.empty() ? "" : ", ") + key + " <const>";
+    values += (values.empty() ? "" : ", ") + key;
+  }
+  const std::string fast = (constants.empty() ? "" : "local " + constants + " = " + values + "; ") + "return function(" + inputs + ") " + body + "\nend";
+
   lua_State* L = state_.lua_state();
-  if (luaL_loadbufferx(L, code.data(), code.size(), ("=" + name).c_str(), "t") != LUA_OK) {
-    const std::string message = lua_tostring(L, -1);
-    lua_pop(L, 1);
-    throw ScenarioError(name, message, "a Lua function body with inputs: " + inputs);
+  // The plain version is only checked: it gives clear messages and refuses a body that ends the function early.
+  for (const std::string* code : {&plain, &fast}) {
+    if (code == &fast) lua_pop(L, 1);
+    if (luaL_loadbufferx(L, code->data(), code->size(), ("=" + name).c_str(), "t") != LUA_OK) {
+      const std::string message = lua_tostring(L, -1);
+      lua_pop(L, 1);
+      throw ScenarioError(name, message, "a Lua function body with inputs: " + inputs);
+    }
   }
   safe_.push(L);
   lua_setupvalue(L, -2, 1);  // the first upvalue of a loaded chunk is its environment
-  Formula f{name, sol::protected_function(L, -1)};
+  Formula f{name, {}};
+  ticks_ = 0;
+  if (lua_pcall(L, 0, 1, 0) != LUA_OK) fail(f, L);
+  f.run = sol::protected_function(L, -1);
   lua_pop(L, 1);
 
   // An input whose name never appears in the body cannot change the answer.
-  const auto part_of_name = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
-  const auto words = [&](const std::string& code_text) {
-    std::vector<std::string> out(1);
-    for (const char c : code_text)
-      if (part_of_name(c)) out.back() += c;
-      else if (!out.back().empty()) out.emplace_back();
-    return out;
-  };
-  const auto names = words(inputs), mentioned = words(body);
   for (std::size_t i = 0; i < names.size(); ++i)
-    if (!names[i].empty() && std::find(mentioned.begin(), mentioned.end(), names[i]) != mentioned.end()) f.used.push_back(i);
+    if (uses(names[i])) f.used.push_back(i);
   f.answers.resize(Formula::kSlots);
   return f;
 }

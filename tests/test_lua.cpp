@@ -3,6 +3,12 @@
 #include "core/lua.hpp"
 #include "core/scenario.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+#include <vector>
+
 using namespace simrun;
 
 TEST_SUITE_BEGIN("lua");
@@ -77,6 +83,99 @@ TEST_CASE("random numbers come from the engine's generator") {
   CHECK(script_error("return random(3, 1)").find("random") != std::string::npos);
   CHECK(script_error("return random(nil)") == "formulas.test:1: bad argument #1 to 'random' (number expected, got nil)");
   CHECK(script_error("return random(1, 2, 3)").find("random() takes no, one or two numbers") != std::string::npos);
+}
+
+TEST_CASE("tries() counts the tries until the first success") {
+  Lua lua;
+  Rng rng(3, 1);
+  lua.use(rng);
+  auto f = lua.compile("formulas.test", "chance, most", "return tries(chance, most)");
+  double sum = 0, capped = 0;
+  std::array<int, 4> count{};
+  for (int i = 0; i < 100000; ++i) {
+    const double x = lua.number(f, 0.05, 1e9);
+    REQUIRE((x >= 1 && x == std::floor(x)));
+    if (x <= 3) ++count[static_cast<std::size_t>(x)];
+    sum += x;
+    capped += lua.number(f, 0.05, 30);
+  }
+  CHECK(sum / 1e5 == doctest::Approx(20).epsilon(0.02));
+  CHECK(capped / 1e5 == doctest::Approx(15.71).epsilon(0.01));  // (1 - 0.95^30) / 0.05
+  CHECK(count[1] / 1e5 == doctest::Approx(0.05).epsilon(0.05));
+  CHECK(count[3] / 1e5 == doctest::Approx(0.05 * 0.95 * 0.95).epsilon(0.05));
+  CHECK(eval("return tries(1)") == 1);
+  CHECK(eval("return tries(0, 40)") == 40);
+  CHECK(script_error("return tries(0)").find("never succeeds") != std::string::npos);
+  CHECK(script_error("return tries(0.5, 0)").find("at least 1") != std::string::npos);
+}
+
+// Compares many draws with the exact binomial probabilities (chi-square test).
+static void check_successes(int n, double p) {
+  CAPTURE(n);
+  CAPTURE(p);
+  Lua lua;
+  Rng rng(11, static_cast<std::uint64_t>(n));
+  lua.use(rng);
+  auto f = lua.compile("formulas.test", "n, chance", "return successes(n, chance)");
+  constexpr int kDraws = 200000;
+  std::vector<int> seen(static_cast<std::size_t>(n) + 1);
+  for (int i = 0; i < kDraws; ++i) {
+    const double x = lua.number(f, n, p);
+    REQUIRE((x >= 0 && x <= n && x == std::floor(x)));
+    ++seen[static_cast<std::size_t>(x)];
+  }
+  double chi2 = 0, expected = 0, got = 0;
+  int bins = 0;
+  for (int k = 0; k <= n; ++k) {
+    expected += kDraws * std::exp(std::lgamma(n + 1.0) - std::lgamma(k + 1.0) - std::lgamma(n - k + 1.0) + k * std::log(p) + (n - k) * std::log1p(-p));
+    got += seen[static_cast<std::size_t>(k)];
+    if (expected < 10 && k < n) continue;  // too few to compare: join with the next one
+    chi2 += (got - expected) * (got - expected) / std::max(expected, 1.0);
+    ++bins;
+    expected = got = 0;
+  }
+  CHECK(chi2 < bins + 5 * std::sqrt(2.0 * bins));
+}
+
+TEST_CASE("successes() follows the exact binomial distribution, for small and large counts") {
+  for (const auto& [n, p] : std::vector<std::pair<int, double>>{
+           {1, 0.3}, {20, 0.3}, {20, 0.8}, {30, 0.5}, {100, 0.5}, {1000, 0.004}, {1000, 0.02}, {1000, 0.97}, {5000, 0.4}})
+    check_successes(n, p);
+  CHECK(eval("return successes(10, 0)") == 0);
+  CHECK(eval("return successes(10, 1)") == 10);
+  CHECK(eval("return successes(0, 0.5)") == 0);
+  CHECK(eval("return successes(1e9, 0.25)") == doctest::Approx(2.5e8).epsilon(0.001));
+  CHECK(script_error("return successes(-1, 0.5)").find("successes(count, chance)") != std::string::npos);
+  CHECK(script_error("return successes(2e9, 0.5)").find("successes(count, chance)") != std::string::npos);
+}
+
+TEST_CASE("normal() gives a bell curve") {
+  Lua lua;
+  Rng rng(3, 1);
+  lua.use(rng);
+  auto f = lua.compile("formulas.test", "mean, sd", "return normal(mean, sd)");
+  double sum = 0, squares = 0;
+  for (int i = 0; i < 100000; ++i) {
+    const double x = lua.number(f, 50, 4);
+    sum += x;
+    squares += (x - 50) * (x - 50);
+  }
+  CHECK(sum / 1e5 == doctest::Approx(50).epsilon(0.001));
+  CHECK(std::sqrt(squares / 1e5) == doctest::Approx(4).epsilon(0.01));
+  CHECK(eval("return normal(7, 0)") == 7);
+  CHECK(script_error("return normal(1, -1)").find("normal(mean, sd)") != std::string::npos);
+}
+
+TEST_CASE("the safe functions cannot be replaced, not even for one call") {
+  for (const char* body : {"math = {} return 1", "random = 5 return 1", "function random() return 1 end return 1", "_ENV.random = 5 return 1"}) {
+    CAPTURE(body);
+    CHECK_THROWS(eval(body));
+  }
+  CHECK(eval("local random = 5 return random") == 5);
+  CHECK(eval("local t = { math = 3 } return t.math + math.floor(1.5)") == 4);
+  CHECK(eval("return a -- a comment at the end", 6) == 6);
+  CHECK_THROWS(eval("return 1 end do return 2"));
+  CHECK(script_error("local x = 1\nreturn random(3, 1)").find("formulas.test:2:") == 0);
 }
 
 TEST_CASE("answers are reused only when that cannot change them") {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(simrun VERSION 1.0.0 LANGUAGES C CXX)
+project(simrun VERSION 1.1.0 LANGUAGES C CXX)
 
 option(SIMRUN_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
@@ -15,6 +15,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   check_ipo_supported(RESULT IPO_WORKS LANGUAGES C CXX)
   set(CMAKE_POLICY_DEFAULT_CMP0069 NEW)
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ${IPO_WORKS})
+endif()
+
+if(NOT MSVC)
+  # Without this, ARM processors round a * b + c differently, and the same scenario gives other last digits.
+  add_compile_options(-ffp-contract=off)
 endif()
 
 include(cmake/dependencies.cmake)

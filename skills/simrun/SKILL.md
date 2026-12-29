@@ -1,0 +1,66 @@
+---
+name: simrun
+description: Runs fast, repeatable simulations of game and mod mechanics with the precompiled `simrun` command and a small TOML file, instead of a new Python simulation. Use when a question is about game mechanics and needs many runs or a long simulated time - game or mod simulation, balance, boss fights, win rate, damage, DPS, time to kill, crit and armor formulas, drop rates, loot and pity timers, many-fight tests, cooldowns, buffs and ability rotations, pathfinding and jump limits on tile maps, 2D physics, projectiles and knockback, skill trees and best builds, and BPM, onset or beat detection from a WAV file. Its custom module also fits other large chance, economy or risk simulations. Not for a project's normal tests, checking that real game code works, website testing, or quick one-off math.
+---
+
+# simrun
+
+A command-line program that plays out game mechanics thousands or millions of times and prints a short JSON answer.
+New questions need a small TOML file, no compiling.
+
+**Use it** when the question is about chance or game mechanics AND needs many runs or a long simulated time.
+**Do not use it** for a project's normal tests, checking that real game or mod code works, website testing, or quick one-off
+math: use the project's own language and tools for those.
+
+## Before the first use
+
+Run `simrun list`. If the command is not found, tell the user that simrun is not installed and ask whether to install it. The
+steps are in https://github.com/spider12223/simrun#install (one file, no administrator rights). Do not install it unasked.
+
+What it touches: it reads the scenario and the files that the scenario names, and writes only files given with `--out`, `--json`
+and `--trace`. It has no network code, and stops a job after 60 seconds or at 4096 MB unless told otherwise. By default it uses
+all processor threads for that time (`--threads` lowers it). The user's own permission settings always come first.
+
+## Pick a module
+
+| Module | For |
+|---|---|
+| `combat` | player against a boss: win rate, time to kill, DPS, HP left; phases, three armor rules, crits, random damage, lifesteal, regeneration, enrage |
+| `timing` | ability rotations: cooldowns, cast times, buffs, tick by tick |
+| `path` | can a character get there, and what is the cheapest way: tile maps, jump limits, flying |
+| `skilltree` | strongest build within a point budget |
+| `physics2d` | projectiles, bounces, walls, knockback |
+| `beat` | BPM, onsets and beat times of a WAV file |
+| `custom` | anything else as one Lua function per run: drop rates, loot, economies, risk |
+
+## Steps
+
+1. Read the fields, limits and rules of the model: `simrun schema combat`
+2. Copy an example into the project: `simrun example combat --out sim/boss.toml` (it never overwrites a file).
+3. Edit it. Take real numbers from the project's code or data files, and say where they come from in `game`, `game_version`
+   and `notes`. If a number is a guess, tell the user.
+4. Check it: `simrun validate sim/boss.toml`
+5. Run it with a fixed seed (in the file, or `--seed 42`): `simrun run sim/boss.toml`
+6. To choose a value, sweep it: `simrun sweep sim/boss.toml --param boss.hp=30000:60000:5000`. Give `--param` twice for a grid.
+7. Explain the result in simple words: the answer first, then the two or three numbers behind it.
+
+**Always say that the results come from a model of the game and may differ from the real game**, and name what the
+model leaves out if it matters for the question.
+
+## Use all of it, not half
+
+- Runs are cheap: 100,000 boss fights take about a tenth of a second. Do not stop at 100 runs and call a small difference real.
+- Do not edit a value and run again by hand ten times: that is one `sweep`.
+- Look for a built-in rule in the schema before writing a formula. It is several times faster and already tested.
+- In Lua, replace a loop with one roll per try by `tries(chance, max)` or `successes(count, chance)`.
+- An error names the field and what is expected. Fix that field; do not switch to a Python script because of an error.
+- Pass on warnings from the output, for example "best found, not proven" or a possible half or double tempo.
+- A missing formula goes in Lua under `[formulas]`, or use `custom`. If a whole module is missing, say so and ask the user.
+
+## What to promise about speed
+
+Measured on 16 processor threads: 5 million boss fights in 3.7 seconds. The same in Python took about 66 seconds on all cores and
+about 9 minutes as a normal one-core script. Other jobs gain less, and the user's computer will differ. simrun speeds up
+simulations, not the user's game or app.
+
+Reading results, exit codes, Lua, checking a copied formula, very large jobs: [reference.md](reference.md) in this folder.

@@ -138,6 +138,7 @@ Module custom_module() {
       "Return one number, or named numbers and true/false answers: return { kills = 12, lucky = true }. Every run must return the same names.",
       "Numbers are summarized (mean, percentiles, ...), true/false answers become a rate.",
       "random() gives 0 to 1, random(6) gives 1 to 6, random(a, b) gives a to b. Nothing can be kept between runs.",
+      "Use these instead of loops with one roll each, they are far faster: tries(chance, max) = tries until the first success, at most max (max is optional). successes(count, chance) = how many of count tries succeed. normal(mean, sd) = bell curve, for example the sum of many small amounts.",
       "A fast loop does about 100 million Lua instructions per second and thread. If a module fits (combat, timing, ...), it is much faster.",
   };
   m.fields = {

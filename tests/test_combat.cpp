@@ -122,6 +122,81 @@ TEST_CASE("script problems stop the run with exit code 2 and name the formula") 
   CHECK(typo.body["errors"][0]["field"] == "formulas.damage");
 }
 
+// The boss does nothing and is hit once, after 1 second: the DPS is the damage of that hit.
+static double damage_per_hit(const std::string& attack, const std::string& boss, const std::string& rules) {
+  json r = results(fight("hp = 100\nattack = {interval_s = 1, " + attack + "}",
+                         "hp = 1000\nattack = {damage = 0, interval_s = 1000}\n" + boss, "max_time_s = 1") + "[rules]\n" + rules + "\n");
+  return r["player_dps"]["mean"];
+}
+
+TEST_CASE("the three armor rules, by hand") {
+  CHECK(damage_per_hit("damage = 20", "armor = 10", "") == 15);                                    // 20 - 10 x 0.5
+  CHECK(damage_per_hit("damage = 20", "armor = 10\narmor_factor = 0.75", "") == 12.5);             // 20 - 10 x 0.75
+  CHECK(damage_per_hit("damage = 20", "armor = 25", "armor = 'percent'") == 15);                   // 25% less
+  CHECK(damage_per_hit("damage = 20", "armor = -50", "armor = 'percent'") == 30);                  // 50% more
+  CHECK(damage_per_hit("damage = 20", "armor = 200", "armor = 'percent'\nmin_damage = 3") == 3);   // never below min_damage
+  CHECK(damage_per_hit("damage = 20", "armor = 300", "armor = 'curve'") == 5);                     // 20 x 100 / (100 + 300)
+  CHECK(damage_per_hit("damage = 20", "armor = 50", "armor = 'curve'\narmor_half = 50") == 10);    // half at 50 armor
+  CHECK(damage_per_hit("damage = 20", "armor = -100", "armor = 'curve'") == 30);                   // 20 x (2 - 100 / 200)
+  CHECK(damage_per_hit("damage = 20", "armor = 1000", "min_damage = 0") == 0);
+}
+
+TEST_CASE("a crit can multiply before or after armor") {
+  CHECK(damage_per_hit("damage = 20, crit_chance = 1", "armor = 10", "") == 35);                          // 20 x 2 - 5
+  CHECK(damage_per_hit("damage = 20, crit_chance = 1", "armor = 10", "crit_after_armor = true") == 30);   // (20 - 5) x 2
+}
+
+TEST_CASE("healing per hit and regeneration, by hand") {
+  // The player hits at 1, 2, 3, 4 s and heals 4 each time, the boss hits for 30 at 1.5 and 3 s:
+  // 100, 70, 74, 78 - 30 = 48, 52.
+  CHECK(results(fight("hp = 100\nheal_on_hit = 4\nattack = {damage = 25, interval_s = 1}",
+                      "hp = 100\nattack = {damage = 30, interval_s = 1.5}"))["hp_left_on_win"]["mean"] == 52);
+  // Regeneration of 2 per second: 70 at 1.5 s, 73 - 30 = 43 at 3 s, 45 at 4 s.
+  CHECK(results(fight("hp = 100\nregen_per_s = 2\nattack = {damage = 25, interval_s = 1}",
+                      "hp = 100\nattack = {damage = 30, interval_s = 1.5}"))["hp_left_on_win"]["mean"] == 45);
+  // The boss regenerates 5 per second and loses 25: 75, 55, 35, 15, dead at 5 s.
+  CHECK(results(fight("hp = 100\nattack = {damage = 25, interval_s = 1}",
+                      "hp = 100\nregen_per_s = 5\nattack = {damage = 1, interval_s = 50}"))["time_to_kill_s"]["mean"] == 5);
+}
+
+TEST_CASE("an enraged boss hits harder, by hand") {
+  // The boss hits at 1, 2, 3, 4 s and dies at 4.5 s. Double damage after 2 s: 10 + 10 + 20 + 20.
+  const std::string boss = "hp = 50\nattack = {damage = 10, interval_s = 1}\nenrage = ";
+  const std::string player = "hp = 1000\nattack = {damage = 10, interval_s = 0.9}";
+  CHECK(results(fight(player, boss + "{after_s = 2, damage_mult = 2}"))["hp_left_on_win"]["mean"] == 940);
+  // Growing by 60 per minute, which is 1 per second: 10 + 10 + 10 x 2 + 10 x 3.
+  CHECK(results(fight(player, boss + "{after_s = 2, growth_per_min = 60}"))["hp_left_on_win"]["mean"] == 930);
+}
+
+TEST_CASE("damage spread stays in its range and has the right average") {
+  json r = results("module = 'combat'\nruns = 20000\nmax_time_s = 1\n[player]\nhp = 100\nattack = {damage = 100, interval_s = 1, spread = 0.2}\n"
+                   "[boss]\nhp = 1e6\nattack = {damage = 0, interval_s = 1000}\n");
+  CHECK(r["player_dps"]["min"].get<double>() >= 80);
+  CHECK(r["player_dps"]["max"].get<double>() <= 120);
+  CHECK(r["player_dps"]["mean"].get<double>() == doctest::Approx(100).epsilon(0.005));
+}
+
+TEST_CASE("the built-in rules play the very same fights as the same rules written in Lua") {
+  const std::string start = "module = 'combat'\nruns = 5000\nseed = 42\nmax_time_s = 900\n";
+  const std::string built_in = start +
+      "[player]\nhp = 500\narmor = 70\narmor_factor = 0.75\nheal_on_hit = 1.1\n"
+      "attack = {damage = 95, interval_s = 0.2, hit_chance = 0.9, crit_chance = 0.24, spread = 0.15}\n"
+      "[boss]\nhp = 40000\narmor = 50\nenrage = {after_s = 60, growth_per_min = 1}\n"
+      "attack = {damage = 130, interval_s = 1.1, hit_chance = 0.16, spread = 0.15}\n[rules]\ncrit_after_armor = true\n";
+  const std::string lua = start +
+      "[player]\nhp = 500\narmor = 70\nattack = {damage = 95, interval_s = 0.2, hit_chance = 0.9}\n"
+      "[boss]\nhp = 40000\narmor = 50\nattack = {damage = 130, interval_s = 1.1, hit_chance = 0.16}\n"
+      "[formulas]\nheal = 'return is_player and 1.1 or 0'\ndamage = '''\n"
+      "local hit = raw * (0.85 + 0.3 * random())\n"
+      "if is_player then hit = math.max(1, hit - armor * 0.5) if random() < 0.24 then hit = hit * 2 end return hit end\n"
+      "if time > 60 then hit = hit * (1 + (time - 60) / 60) end\n"
+      "return math.max(1, hit - armor * 0.75)'''\n";
+  const json r = results(built_in);
+  CHECK(r == results(lua));
+  CHECK(r["wins"].get<int>() > 100);
+  CHECK(r["losses"].get<int>() > 100);
+}
+
 TEST_CASE("wrong combat scenarios get clear errors") {
   const std::string player = "hp = 100\nattack = {damage = 10, interval_s = 1}";
   CHECK(first_error(fight(player, "hp = 10"))["field"] == "boss");

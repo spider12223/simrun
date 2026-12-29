@@ -12,17 +12,13 @@ pity = 40
 
 [formulas]
 run = '''
-local kills, dry, found, have = 0, 0, 0, {}
+local kills, found, have = 0, 0, {}
 while found < vars.trophies do
-  kills = kills + 1
-  dry = dry + 1
-  if random() < vars.drop_chance or dry == vars.pity then
-    dry = 0
-    local trophy = random(vars.trophies)
-    if not have[trophy] then
-      have[trophy] = true
-      found = found + 1
-    end
+  kills = kills + tries(vars.drop_chance, vars.pity)   -- kills until the next drop, at most `pity`
+  local trophy = random(vars.trophies)
+  if not have[trophy] then
+    have[trophy] = true
+    found = found + 1
   end
 end
 return { kills = kills, over_200 = kills > 200 }

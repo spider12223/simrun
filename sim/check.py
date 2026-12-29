@@ -1,8 +1,12 @@
 """The two update simulations written again in plain Python, to check simrun's answers and to compare the speed.
 
 python sim/check.py mod|game RUNS [processes=N] [name=value ...]     prints one JSON line; default: all processor threads
+
+The season rolls dice for every kill. With shortcut=1 it draws the number of kills until the next shard at once, like the
+scenario files do with tries() and normal().
 """
 import json
+import math
 import multiprocessing
 import os
 import random
@@ -10,7 +14,7 @@ import sys
 import time
 
 MOD = {"boss_hp": 60000, "armor": 70}
-GAME = {"shard_chance": 0.06, "hours": 2, "gold_per_elite": 60}
+GAME = {"shard_chance": 0.06, "hours": 2, "gold_per_elite": 60, "shortcut": 0}
 
 
 def fight(cfg, rnd):
@@ -42,16 +46,27 @@ def fight(cfg, rnd):
 CHANCES = [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3]
 
 
+def until_shard(chance, rnd):
+    return min(math.floor(math.log(1 - rnd()) / math.log1p(-chance)) + 1, 40)
+
+
 def season(cfg, rnd):
     """One player's 90 days. Returns (finished, finished by day 60, gear %, gold left, tries, kills)."""
     chance, coins = cfg["shard_chance"], cfg["gold_per_elite"]
+    next_shard = until_shard(chance, rnd)
     gear, shards, gold, dry, kills, tries, fails, done_on = [0] * 8, 0, 0.0, 0, 0, 0, 0, None
     for day in range(1, 91):
         if rnd() >= 0.8:
             continue
         today = int(cfg["hours"] * 60 * (0.5 + rnd()))
         kills += today
-        for _ in range(today):
+        if cfg["shortcut"]:
+            waiting = today
+            while next_shard <= waiting:
+                waiting, shards, next_shard = waiting - next_shard, shards + 1, until_shard(chance, rnd)
+            next_shard -= waiting
+            gold += coins * random.gauss(today, (today / 12) ** 0.5)
+        for _ in range(0 if cfg["shortcut"] else today):
             dry += 1
             if rnd() < chance or dry == 40:
                 shards, dry = shards + 1, 0
@@ -76,7 +91,8 @@ def season(cfg, rnd):
 
 def part(job):
     what, cfg, seed, runs = job
-    rnd = random.Random(seed).random
+    random.seed(seed)
+    rnd = random.random
     rows = [what(cfg, rnd) for _ in range(runs)]
     wins = [r for r in rows if r[0]]
     return len(rows), len(wins), [sum(column) for column in zip(*rows)], [sum(column) for column in zip(*wins)] or [0] * len(rows[0])
