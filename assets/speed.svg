@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 496" role="img" aria-labelledby="t">
+<title id="t">Time needed for two heavy simulations, plain Python compared with simrun. The numbers are in the table below.</title>
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  .bar { animation: race linear both; transform-origin: 262px 0 }
+  .value { animation: show .2s both }
+}
+@keyframes race { from { transform: scaleX(0) } }
+@keyframes show { from { opacity: 0 } }
+</style>
+<rect width="960" height="496" rx="16" fill="#0B3B47"/>
+<g font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif">
+<text x="40" y="58" font-size="30" font-weight="700" fill="#F1F7F6">Time to finish the same job, shorter is better</text>
+<path d="M262,100V444" stroke="#1D5361"/><text x="262" y="472" text-anchor="middle" font-size="19" fill="#B4CDD2">0 min</text><path d="M386,100V444" stroke="#1D5361"/><text x="386" y="472" text-anchor="middle" font-size="19" fill="#B4CDD2">2 min</text><path d="M510,100V444" stroke="#1D5361"/><text x="510" y="472" text-anchor="middle" font-size="19" fill="#B4CDD2">4 min</text><path d="M634,100V444" stroke="#1D5361"/><text x="634" y="472" text-anchor="middle" font-size="19" fill="#B4CDD2">6 min</text><path d="M758,100V444" stroke="#1D5361"/><text x="758" y="472" text-anchor="middle" font-size="19" fill="#B4CDD2">8 min</text><path d="M882,100V444" stroke="#1D5361"/><text x="882" y="472" text-anchor="middle" font-size="19" fill="#B4CDD2">10 min</text>
+<text x="40" y="128" font-size="25" font-weight="600" fill="#F1F7F6">5 million boss fights</text>
+<text x="246" y="173" text-anchor="end" font-size="21" font-weight="400" fill="#B4CDD2">Python, one core</text><path class="bar" style="animation-duration:6.07s" d="M262,155h560.2q4,0 4,4v14q0,4 -4,4h-560.2z" fill="#5FA3B0"/><text class="value" style="animation-delay:6.07s" x="840.2" y="173" font-size="21" font-weight="600" fill="#F1F7F6">9 min</text>
+<text x="246" y="211" text-anchor="end" font-size="21" font-weight="400" fill="#B4CDD2">Python, all cores</text><path class="bar" style="animation-duration:0.73s" d="M262,193h64.0q4,0 4,4v14q0,4 -4,4h-64.0z" fill="#5FA3B0"/><text class="value" style="animation-delay:0.73s" x="344.0" y="211" font-size="21" font-weight="600" fill="#F1F7F6">66 s</text>
+<text x="246" y="249" text-anchor="end" font-size="21" font-weight="600" fill="#F1F7F6">simrun</text><path class="bar" style="animation-duration:0.04s" d="M262,231h1.9q4,0 4,4v14q0,4 -4,4h-1.9z" fill="#FFC94D"/><text class="value" style="animation-delay:0.04s" x="279.8" y="249" font-size="21" font-weight="600" fill="#F1F7F6">3.7 s</text>
+<text x="40" y="308" font-size="25" font-weight="600" fill="#F1F7F6">1 million players' 90-day seasons</text>
+<text x="246" y="353" text-anchor="end" font-size="21" font-weight="400" fill="#B4CDD2">Python, one core</text><path class="bar" style="animation-duration:4.67s" d="M262,335h430.5q4,0 4,4v14q0,4 -4,4h-430.5z" fill="#5FA3B0"/><text class="value" style="animation-delay:4.67s" x="710.5" y="353" font-size="21" font-weight="600" fill="#F1F7F6">7 min</text>
+<text x="246" y="391" text-anchor="end" font-size="21" font-weight="400" fill="#B4CDD2">Python, all cores</text><path class="bar" style="animation-duration:0.60s" d="M262,373h51.5q4,0 4,4v14q0,4 -4,4h-51.5z" fill="#5FA3B0"/><text class="value" style="animation-delay:0.60s" x="331.5" y="391" font-size="21" font-weight="600" fill="#F1F7F6">54 s</text>
+<text x="246" y="429" text-anchor="end" font-size="21" font-weight="600" fill="#F1F7F6">simrun</text><path class="bar" style="animation-duration:0.19s" d="M262,411h13.5q4,0 4,4v14q0,4 -4,4h-13.5z" fill="#FFC94D"/><text class="value" style="animation-delay:0.19s" x="293.5" y="429" font-size="21" font-weight="600" fill="#F1F7F6">17 s</text>
+</g>
+</svg>

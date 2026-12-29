@@ -14,4 +14,5 @@ Rules that must stay true:
 - stdout is one JSON object, logs go to stderr. Errors name the exact field, the problem and what was expected.
 - Scripts cannot reach files, the system or other runs, and stop at their limits.
 - No network code. Libraries are pinned with a checksum in `cmake/dependencies.cmake`, and none may be GPL or AGPL.
-- Speed claims in the README come from the scripts in `bench/`. Change the numbers only by running them.
+- Speed claims in the README come from the scripts in `bench/`. Change the numbers only by running them,
+  then draw the README pictures again: `python assets/make.py <simrun>`.

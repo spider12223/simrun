@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 576" role="img" aria-labelledby="t">
+<title id="t">A terminal. The command simrun sweep boss.toml --param boss.hp=5000:7000:500 prints the player's win rate for five boss HP values.</title>
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  .type { animation: type 1.8s steps(52) both; transform-origin: 66px 0 }
+  .line { animation: line .15s both }
+}
+@keyframes type { from { transform: scaleX(0) } }
+@keyframes line { from { opacity: 0 } }
+</style>
+<clipPath id="typed"><rect class="type" x="66" y="40" width="580" height="50"/></clipPath>
+<rect width="960" height="576" rx="16" fill="#0B3B47"/>
+<path d="M0,98H960" stroke="#1D5361" stroke-width="2"/>
+<g font-family="ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,Menlo,monospace" font-size="18" fill="#B4CDD2">
+<text x="40" y="64" fill="#FFC94D" font-weight="700">&gt;</text>
+<text x="66" y="64" fill="#F1F7F6" clip-path="url(#typed)">simrun sweep boss.toml --param boss.hp=5000:7000:500</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.05s" x="40" y="128">{</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.10s" x="40" y="156">  ...</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.15s" x="40" y="184">  "runs": <tspan fill="#FFC94D">10000</tspan>,</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.20s" x="40" y="212">  "elapsed_ms": <tspan fill="#FFC94D">25.0</tspan>,</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.25s" x="40" y="240">  "results": {</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.30s" x="40" y="268">    "points": <tspan fill="#FFC94D">5</tspan>,</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.35s" x="40" y="296">    "columns": ["boss.hp","win_rate","time_to_kill_s.mean","player_dps.mean",</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.40s" x="40" y="324">"hp_left_on_win.mean"],</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.45s" x="40" y="352">    "rows": [</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.50s" x="40" y="380">      [<tspan fill="#FFC94D">5000.0</tspan>,<tspan fill="#FFC94D">0.9686</tspan>,<tspan fill="#FFC94D">31.4029</tspan>,<tspan fill="#FFC94D">159.267</tspan>,<tspan fill="#FFC94D">110.652</tspan>],</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.55s" x="40" y="408">      [<tspan fill="#FFC94D">5500.0</tspan>,<tspan fill="#FFC94D">0.8187</tspan>,<tspan fill="#FFC94D">34.4734</tspan>,<tspan fill="#FFC94D">159.269</tspan>,<tspan fill="#FFC94D">93.4778</tspan>],</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.60s" x="40" y="436">      [<tspan fill="#FFC94D">6000.0</tspan>,<tspan fill="#FFC94D">0.6753</tspan>,<tspan fill="#FFC94D">37.5106</tspan>,<tspan fill="#FFC94D">159.4</tspan>,<tspan fill="#FFC94D">81.7131</tspan>],</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.65s" x="40" y="464">      [<tspan fill="#FFC94D">6500.0</tspan>,<tspan fill="#FFC94D">0.5368</tspan>,<tspan fill="#FFC94D">40.6195</tspan>,<tspan fill="#FFC94D">159.455</tspan>,<tspan fill="#FFC94D">70.0627</tspan>],</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.70s" x="40" y="492">      [<tspan fill="#FFC94D">7000.0</tspan>,<tspan fill="#FFC94D">0.3876</tspan>,<tspan fill="#FFC94D">43.6507</tspan>,<tspan fill="#FFC94D">159.562</tspan>,<tspan fill="#FFC94D">66.9978</tspan>]</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.75s" x="40" y="520">    ]</text>
+<text xml:space="preserve" class="line" style="animation-delay:2.80s" x="40" y="548">  ...</text>
+</g>
+</svg>
