@@ -246,9 +246,13 @@ std::string hash_text(const std::string& data) {
 static void write(const json& v, int depth, std::string& out) {
   auto structured = [](const json& child) { return child.is_structured() && !child.empty(); };
   const bool nested = std::any_of(v.begin(), v.end(), structured);
-  const std::string line = nested && depth < 3 ? "" : v.dump(-1, ' ', false, json::error_handler_t::replace);
-  const bool drawing = v.is_array() && !v.empty() && v[0].is_string() && line.size() > 100;  // map rows read best below each other
-  if (!v.is_structured() || v.empty() || (depth >= 2 && !nested && !drawing) || (depth >= 3 && line.size() <= 160)) {
+  const std::string line = depth < 2 && nested ? "" : v.dump(-1, ' ', false, json::error_handler_t::replace);
+  // Map rows (texts of the same length) read best below each other.
+  const bool drawing = v.is_array() && !v.empty() && line.size() > 100 && std::all_of(v.begin(), v.end(), [&](const json& row) {
+    return row.is_string() && v[0].is_string() && row.get_ref<const std::string&>().size() == v[0].get_ref<const std::string&>().size();
+  });
+  const bool one_line = depth >= 2 && (!nested ? !drawing : depth == 2 ? v.is_object() && line.size() <= 100 : line.size() <= 160);
+  if (!v.is_structured() || v.empty() || one_line) {
     out += line;
     return;
   }

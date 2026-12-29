@@ -42,8 +42,8 @@ struct Formula {
 // One locked-down Lua state. Every worker thread makes its own.
 class Lua {
  public:
-  static constexpr int kMaxInstructions = 20'000'000;   // per call, roughly a tenth of a second
-  static constexpr std::size_t kMaxMemory = 64u << 20;  // per state
+  static constexpr std::int64_t kMaxInstructions = 20'000'000;  // per call, roughly a tenth of a second
+  static constexpr std::size_t kMaxMemory = 64u << 20;          // per state
 
   Lua();
   Lua(const Lua&) = delete;
@@ -51,6 +51,9 @@ class Lua {
 
   // Scripts draw their random numbers from this generator.
   void use(Rng& rng) { rng_ = &rng; }
+
+  // Another instruction limit per call than kMaxInstructions.
+  void limit_instructions(std::int64_t count) { max_instructions_ = count; }
 
   // `body` is a function body; `inputs` are its parameter names ("raw, armor").
   Formula compile(const std::string& name, const std::string& inputs, const std::string& body);
@@ -99,15 +102,24 @@ class Lua {
   // The same without looking for earlier answers. Inputs may also be tables.
   template <class... Args>
   double fresh_number(const Formula& f, const Args&... args) {
+    double x = 0;
+    call(f, [&](lua_State* L) {
+      x = lua_type(L, -1) == LUA_TNUMBER ? lua_tonumber(L, -1) : std::numeric_limits<double>::quiet_NaN();
+      if (!std::isfinite(x)) bad_number(f, L);
+    }, args...);
+    return x;
+  }
+
+  // Calls a formula that may return anything; `read` gets the Lua stack with the answer on top.
+  template <class Read, class... Args>
+  void call(const Formula& f, Read read, const Args&... args) {
     lua_State* L = state_.lua_state();
     ticks_ = 0;
     f.run.push(L);
     (push(L, args), ...);
     if (lua_pcall(L, sizeof...(args), 1, 0) != LUA_OK) fail(f, L);
-    const double x = lua_type(L, -1) == LUA_TNUMBER ? lua_tonumber(L, -1) : std::numeric_limits<double>::quiet_NaN();
-    if (!std::isfinite(x)) bad_number(f, L);
+    read(L);
     lua_pop(L, 1);
-    return x;
   }
 
   sol::state& state() { return state_; }
@@ -125,7 +137,7 @@ class Lua {
 
   std::size_t used_ = 0;
   std::size_t limit_ = static_cast<std::size_t>(-1);  // no limit until the safe environment is ready
-  int ticks_ = 0;
+  std::int64_t ticks_ = 0, max_instructions_ = kMaxInstructions;
   std::uint64_t draws_ = 0;  // how often scripts asked for random numbers
   Rng fallback_rng_{0, 0};
   Rng* rng_ = &fallback_rng_;

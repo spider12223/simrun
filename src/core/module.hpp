@@ -26,7 +26,7 @@ struct Module {
   std::string summary;
   std::vector<std::string> rules = {};     // how the model behaves, shown by `simrun schema`
   std::vector<Field> fields = {};          // without the common ones (module, runs, seed, ...)
-  std::vector<std::string> headline = {};  // results shown by `simrun sweep`, as JSON pointers; the main one first
+  std::vector<std::string> headline = {};  // results shown by `simrun sweep`, as JSON pointers; the main one first. Empty: all
   std::int64_t default_runs = 1;
   bool repeats = true;                     // false: nothing is random, so more runs change nothing
   std::function<void(const json& cfg)> check = [](const json&) {};  // rules a schema cannot express
@@ -39,6 +39,7 @@ Module path_module();
 Module skilltree_module();
 Module physics2d_module();
 Module beat_module();
+Module custom_module();
 
 std::vector<Module>& modules();
 const Module* find_module(const std::string& name);

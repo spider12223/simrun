@@ -92,7 +92,7 @@ void* Lua::allocate(void* self, void* block, std::size_t old_size, std::size_t n
 
 void Lua::on_tick(lua_State* L, lua_Debug*) {
   Lua& lua = **static_cast<Lua**>(lua_getextraspace(L));
-  if (++lua.ticks_ > kMaxInstructions / kInstructionsPerTick) luaL_error(L, "too many instructions (endless loop?)");
+  if (++lua.ticks_ > lua.max_instructions_ / kInstructionsPerTick) luaL_error(L, "too many instructions (endless loop?)");
 }
 
 sol::table Lua::locked(const sol::table& t) { return lock_(t).get<sol::table>(); }

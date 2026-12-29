@@ -1,0 +1,29 @@
+# Drop rate question: how many kills until all 3 different trophies have dropped,
+# if a pity timer guarantees a drop after 40 kills without one?
+module = "custom"
+runs = 20000
+seed = 1
+
+# Constants, easy to change or sweep: --param vars.drop_chance=0.02:0.10:0.02
+[vars]
+drop_chance = 0.05
+trophies = 3
+pity = 40
+
+[formulas]
+run = '''
+local kills, dry, found, have = 0, 0, 0, {}
+while found < vars.trophies do
+  kills = kills + 1
+  dry = dry + 1
+  if random() < vars.drop_chance or dry == vars.pity then
+    dry = 0
+    local trophy = random(vars.trophies)
+    if not have[trophy] then
+      have[trophy] = true
+      found = found + 1
+    end
+  end
+end
+return { kills = kills, over_200 = kills > 200 }
+'''
