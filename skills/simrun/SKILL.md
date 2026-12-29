@@ -1,16 +1,31 @@
 ---
 name: simrun
-description: Runs fast, repeatable simulations of game and mod mechanics with the precompiled `simrun` command and a small TOML file, instead of a new Python simulation. Use when a question is about game mechanics and needs many runs or a long simulated time - game or mod simulation, balance, boss fights, win rate, damage, DPS, time to kill, crit and armor formulas, drop rates, loot and pity timers, many-fight tests, cooldowns, buffs and ability rotations, pathfinding and jump limits on tile maps, 2D physics, projectiles and knockback, skill trees and best builds, and BPM, onset or beat detection from a WAV file. Its custom module also fits other large chance, economy or risk simulations. Not for a project's normal tests, checking that real game code works, website testing, or quick one-off math.
+description: Runs fast, repeatable simulations of game and mod mechanics with the precompiled `simrun` command and a small TOML file, instead of a new Python simulation. Use when a question is about game mechanics and needs many runs or a long simulated time - game or mod simulation, balance, boss fights, win rate, damage, DPS, time to kill, crit and armor formulas, drop rates, loot and pity timers, many-fight tests, cooldowns, buffs and ability rotations, pathfinding and jump limits on tile maps, 2D physics, projectiles and knockback, skill trees and best builds, and BPM, onset or beat detection from a WAV file. Its custom module plays any other rules - wars between many sides, enemy waves, teams, card and turn-based games, economies, queues, project risk. Also when the user says to use simrun for big tests. Not for a project's normal tests, checking that real game code works, website testing, or quick one-off math.
 ---
 
 # simrun
 
-A command-line program that plays out game mechanics thousands or millions of times and prints a short JSON answer.
+A command-line program that plays out rules with numbers thousands or millions of times and prints a short JSON answer.
 New questions need a small TOML file, no compiling.
 
-**Use it** when the question is about chance or game mechanics AND needs many runs or a long simulated time.
-**Do not use it** for a project's normal tests, checking that real game or mod code works, website testing, or quick one-off
-math: use the project's own language and tools for those.
+**If you can write the rules down, simrun can play them.** Six modules are ready-made. `custom` takes your own rules as one Lua
+function with variables, loops and dice: wars between many countries, waves of enemies, teams, card and turn-based games, loot,
+economies, queues, project risk. A project that no ready-made module fits is a job for `custom`, not a limit of simrun.
+
+## Asked to "use simrun" in a project, or for its big tests
+
+1. Look for **rules with numbers** in the code and data: health, damage, income, prices, waves, chances, times, the point where an AI
+   attacks. There does not have to be an old simulation or test to replace.
+2. Take the question whose answer would change one of those numbers, and play it.
+3. Fill in this reply:
+
+```
+What I'll find out: <the question in the project's own words, and the module>
+What I'll change to find the best value: <the numbers to sweep>
+What stays with the real project: <crashes, saves, online play, menus: the project's own tests, or the game-tests skill>
+```
+
+What stays with other tools: whether the real code works, websites, and one quick formula that you can just calculate.
 
 ## Before the first use
 
@@ -27,13 +42,13 @@ all processor threads for that time (`--threads` lowers it). The user's own perm
 
 | Module | For |
 |---|---|
+| `custom` | your own rules: wars, waves, teams, card and turn-based games, loot, economies, queues, risk. Example: "A war between four countries" in [reference.md](reference.md) |
 | `combat` | player against a boss: win rate, time to kill, DPS, HP left; phases, three armor rules, crits, random damage, lifesteal, regeneration, enrage |
 | `timing` | ability rotations: cooldowns, cast times, buffs, tick by tick |
 | `path` | can a character get there, and what is the cheapest way: tile maps, jump limits, flying |
 | `skilltree` | strongest build within a point budget |
 | `physics2d` | projectiles, bounces, walls, knockback |
 | `beat` | BPM, onsets and beat times of a WAV file |
-| `custom` | anything else as one Lua function per run: drop rates, loot, economies, risk |
 
 ## Steps
 
@@ -73,7 +88,7 @@ all processor threads for that time (`--threads` lowers it). The user's own perm
 - An error names the field and what is expected, so it is usually one small fix. If it still fails after a few tries, tell the user
   and use whatever works.
 - Pass on warnings from the output, for example "best found, not proven" or a possible half or double tempo.
-- A missing formula goes in Lua under `[formulas]`, or use `custom`. If a whole module is missing, say so and ask the user.
+- A missing formula goes in Lua under `[formulas]`. No module fits: write the rules in `custom`.
 
 ## What to say about speed
 

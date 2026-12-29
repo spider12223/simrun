@@ -64,6 +64,8 @@ All numbers, and the scripts to repeat them on your computer: [BENCHMARKS.md](BE
 
 ## What it can simulate
 
+Six ready-made modules, and `custom` for everything else: if you can write the rules down, simrun can play them.
+
 <table>
 <tr>
 <td width="72"><img src="assets/icons/combat.svg" width="48" height="48" alt=""></td>
@@ -98,7 +100,8 @@ All numbers, and the scripts to repeat them on your computer: [BENCHMARKS.md](BE
 <tr>
 <td width="72"><img src="assets/icons/custom.svg" width="48" height="48" alt=""></td>
 <td><b><code>custom</code></b></td>
-<td><b>Anything else with chance or many steps in it</b><br>One short Lua function per run: drop rates, economies, project risk</td>
+<td><b>Your own rules, for any other game or project</b><br>Wars between countries, enemy waves, teams, card games, drop rates, economies, queues,
+project risk, as one short Lua function (<a href="skills/simrun/reference.md#your-own-rules-a-war-between-four-countries">example: a war between four countries</a>)</td>
 </tr>
 </table>
 
@@ -235,7 +238,7 @@ You should not run a program because a README says so. This is what you can chec
 
 | Use simrun | Use something else |
 |---|---|
-| Many runs or a long simulated time: balance, win rates, DPS, drop rates, economies | Checking that your real code works: [tests that play the real game](#together-with-your-big-test) |
+| Many runs or a long simulated time: balance, win rates, DPS, drop rates, economies, or any other rules you can write down (`custom`) | Checking that your real code works: [tests that play the real game](#together-with-your-big-test) |
 | Comparing tens or hundreds of designs | One quick formula: just calculate it |
 | You need the same answer again tomorrow (fixed seed) | 3D physics, multiplayer networks, graphics |
 

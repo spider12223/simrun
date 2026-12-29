@@ -73,6 +73,50 @@ max = 0.75
   million with the built-in one, with exactly the same results.
 - Limits per call: 20 million instructions (`max_instructions` in `custom`) and 64 MB per thread.
 
+## Your own rules: a war between four countries
+
+`custom` calls the function once per run, and one run can be a whole war, a whole match or a whole season: keep the state in tables,
+loop over the ticks or turns, and return what you want to know.
+
+```toml
+module = "custom"
+runs = 10000
+seed = 42
+
+[vars]
+countries = 4
+my_attack_at = 1.2   # country 1 attacks with this many times the enemy's troops
+attack_at = 1.2      # the others
+
+[formulas]
+run = '''
+local n, land, troops = vars.countries, {}, {}
+for c = 1, n do land[c], troops[c] = 10, 50 end
+local alive, tick = n, 0
+while alive > 1 and tick < 2000 do
+  tick = tick + 1
+  for c = 1, n do
+    local enemy = random(n)
+    if land[c] > 0 and land[enemy] > 0 and enemy ~= c then
+      troops[c] = troops[c] + land[c]
+      if troops[c] > (c == 1 and vars.my_attack_at or vars.attack_at) * troops[enemy] then
+        local won = random() < troops[c] / (troops[c] + troops[enemy])
+        local winner, loser = won and c or enemy, won and enemy or c
+        troops[winner], troops[loser] = troops[winner] * 0.8, troops[loser] * 0.4
+        land[winner], land[loser] = land[winner] + 1, land[loser] - 1
+        if land[loser] == 0 then alive = alive - 1 end
+      end
+    end
+  end
+end
+return { i_win = alive == 1 and land[1] > 0, ticks = tick, no_winner = alive > 1 }
+'''
+```
+
+`simrun sweep war.toml --param vars.my_attack_at=0.5,0.8,1,1.2,1.5,2,3` plays 70,000 wars in under a second: country 1 wins 26% when
+it plays like the others (four equal sides should each win 25%, so the rules are fair), and most often, 30%, when it waits for 1.5
+times the enemy's troops. For waves, the outer loop is the wave. For cards, it is the turn, and the deck is a table.
+
 ## Formula copied from the real game
 
 simrun cannot test the real code, but it can test your copy of a formula. Take inputs that cover the edges (zero, very high

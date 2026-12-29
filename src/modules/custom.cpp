@@ -153,7 +153,7 @@ void unread_vars(const json& cfg, std::vector<std::string>& warnings) {
 Module custom_module() {
   Module m;
   m.name = "custom";
-  m.summary = "Your own simulation as one Lua function that is called once per run. For drop rates, economies, queues, project risk and anything else.";
+  m.summary = "Your own rules as one Lua function that plays one run: wars between countries, enemy waves, teams, card games, drop rates, economies, queues, project risk. If no other module fits, use this one.";
   m.rules = {
       "formulas.run gets run (0, 1, 2, ...) and vars (the constants from [vars]).",
       "Return one number, or named numbers and true/false answers: return { kills = 12, lucky = true }. Every run must return the same names.",
