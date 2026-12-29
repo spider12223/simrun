@@ -7,8 +7,10 @@
 #include "core/stats.hpp"
 #include "core/sweep.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -26,16 +28,19 @@ static const std::vector<std::string> kUsage{
     "simrun schema <module>",
     "simrun example <module> [--out FILE]",
     "simrun validate <scenario.toml>",
-    "simrun run <scenario.toml> [--seed N] [--runs N] [--threads N] [--timeout SEC] [--max-mem MB] [--json FILE] [--trace FILE]",
-    "simrun sweep <scenario.toml> --param player.attack.crit_chance=0.05:0.50:0.05 [--param ...] [same options as run]",
+    "simrun run <scenario.toml> [--seed N] [--runs N] [--threads N] [--timeout SEC] [--max-mem MB] [--set PATH=NUMBER] [--json FILE] [--trace FILE]",
+    "simrun sweep <scenario.toml> --param player.attack.crit_chance=0.05:0.50:0.05 [--param boss.hp=4000,6000,9000] [same options as run]",
 };
 static constexpr double kMaxRuns = 1e9;
+static constexpr std::int64_t kTrialRuns = 20;  // of simrun validate
 
-// Every reply has the same fields in the same order, whatever happened.
-static json reply_body(const std::string& status, const json& facts) {
-  json body{{"status", status}, {"engine_version", SIMRUN_VERSION}};
+// Every reply has the same fields in the same order, whatever happened. Errors come first, where nobody misses them.
+static json reply_body(const std::string& status, const json& facts, const json& errors = nullptr) {
+  json body{{"status", status}};
+  if (!errors.is_null()) body["errors"] = errors;
+  body["engine_version"] = SIMRUN_VERSION;
   for (const char* key : {"module", "scenario_hash"}) body[key] = facts.value(key, json());
-  for (const char* key : {"game", "game_version", "notes"})
+  for (const char* key : {"game", "game_version", "notes", "set", "expect"})
     if (facts.contains(key)) body[key] = facts[key];
   for (const char* key : {"seed", "runs"}) body[key] = facts.value(key, json());
   body["elapsed_ms"] = 0;
@@ -43,13 +48,13 @@ static json reply_body(const std::string& status, const json& facts) {
 }
 
 static json failure(const std::string& status, const json& facts, const std::vector<Problem>& problems) {
-  json body = reply_body(status, facts);
-  body["errors"] = json::array();
+  json errors = json::array();
   for (const Problem& p : problems) {
     json entry{{"field", p.field}, {"problem", p.problem}};
     if (!p.expected.empty()) entry["expected"] = p.expected;
-    body["errors"].push_back(entry);
+    errors.push_back(entry);
   }
+  json body = reply_body(status, facts, errors);
   body["results"] = nullptr;
   body["warnings"] = json::array();
   return body;
@@ -76,7 +81,79 @@ static Field full_schema(const Module& m) {
       text("notes", "Copied into the result.").optional(),
   };
   fields.insert(fields.end(), m.fields.begin(), m.fields.end());
+  fields.push_back(list("expect", "What must be true. If a result is outside its range, simrun run ends with exit code 6.",
+                        table("", "", {
+                            text("result", "Name of a number in the results, like win_rate or time_to_kill_s.mean. true counts as 1, false as 0."),
+                            number("min", "Lowest value that is fine.").optional(),
+                            number("max", "Highest value that is fine.").optional(),
+                        })).optional());
   return table("", "", std::move(fields));
+}
+
+// --- [[expect]] -------------------------------------------------------------
+
+static void check_expect(const json& cfg) {
+  std::vector<Problem> problems;
+  const json list = cfg.value("expect", json::array());
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    const json &low = list[i].value("min", json()), &high = list[i].value("max", json());
+    const std::string field = std::format("expect[{}]", i);
+    if (low.is_null() && high.is_null()) problems.push_back({field, "has no range", "min, max or both"});
+    else if (!low.is_null() && !high.is_null() && low > high) problems.push_back({field, "min is higher than max", "min <= max"});
+  }
+  if (!problems.empty()) throw ScenarioError(problems);
+}
+
+static void number_names(const json& results, const std::string& start, std::vector<std::string>& names) {
+  for (const auto& [key, value] : results.items()) {
+    if (value.is_object()) number_names(value, start + key + ".", names);
+    else if (value.is_number() || value.is_boolean()) names.push_back(start + key);
+  }
+}
+
+// The expectations that do not hold. A name that is not in the results is a mistake in the scenario.
+static std::vector<Problem> not_as_expected(const json& list, const json& results) {
+  std::vector<Problem> problems;
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    const std::string field = std::format("expect[{}]", i), name = list[i]["result"];
+    const json* value = &results;
+    std::istringstream path(name);
+    for (std::string part; value && !value->is_null() && std::getline(path, part, '.');)
+      value = value->is_object() && value->contains(part) ? &value->at(part) : nullptr;
+    if (!value || !(value->is_null() || value->is_number() || value->is_boolean())) {
+      std::vector<std::string> names;
+      number_names(results, "", names);
+      std::string all;
+      for (const std::string& known : names) all += (all.empty() ? "" : ", ") + known;
+      throw ScenarioError(field + ".result", "\"" + name + "\" is not a number in the results", "one of: " + all);
+    }
+    const json low = list[i].value("min", json()), high = list[i].value("max", json());
+    auto shown = [](const json& number) { return std::format("{}", tidy(number.get<double>())); };
+    const std::string range = low.is_null() ? "at most " + shown(high) : high.is_null() ? "at least " + shown(low) : shown(low) + " to " + shown(high);
+    if (value->is_null()) {
+      problems.push_back({field, name + " has no value in this result", range});
+      continue;
+    }
+    const double x = value->is_boolean() ? value->get<bool>() : value->get<double>();
+    if ((!low.is_null() && x < low.get<double>()) || (!high.is_null() && x > high.get<double>()))
+      problems.push_back({field, std::format("{} is {}", name, tidy(x)), range});
+  }
+  return problems;
+}
+
+// Applies --set and returns what was set.
+static json apply_sets(json& raw, const std::vector<std::string>& sets) {
+  json done = json::object();
+  for (const std::string& text : sets) {
+    const auto equals = text.find('=');
+    const auto value = equals == std::string::npos ? std::nullopt : read_number(text.substr(equals + 1));
+    if (!value || equals == 0) throw ScenarioError("--set", "\"" + text + "\" is not usable", "path=number, like player.armor=30");
+    const std::string path = text.substr(0, equals);
+    const bool whole = *value == std::floor(*value) && std::abs(*value) < 1e15;
+    set_path(raw, path, *value);
+    done[path] = whole ? json(static_cast<std::int64_t>(*value)) : json(*value);
+  }
+  return done;
 }
 
 // --- the job itself ---------------------------------------------------------
@@ -88,6 +165,15 @@ Reply execute(const Options& options, const std::string& toml, const fs::path& b
     json raw = parse_toml(toml);
     if (options.seed) raw["seed"] = *options.seed;
     if (options.runs) raw["runs"] = *options.runs;
+    const json written = raw;
+    std::string hashed = toml;
+    if (!options.sets.empty()) {
+      facts["set"] = apply_sets(raw, options.sets);
+      hashed += facts["set"].dump();
+      facts["scenario_hash"] = hash_text(hashed);
+      for (const std::string& param : options.params)
+        if (facts["set"].contains(param.substr(0, param.find('=')))) throw ScenarioError("--set", param.substr(0, param.find('=')) + " is also in --param", "one of the two");
+    }
     for (const char* key : {"module", "seed", "runs", "game", "game_version", "notes"})
       if (raw.contains(key) && raw[key].is_primitive()) facts[key] = raw[key];
     if (!raw.contains("module")) throw ScenarioError("module", "is missing", "one of: " + module_names());
@@ -95,11 +181,13 @@ Reply execute(const Options& options, const std::string& toml, const fs::path& b
 
     const Module& module = *module_or_error("module", raw["module"]);
     const Field schema = full_schema(module);
+    refuse_new_names(written, raw, schema);
     const json cfg = validate(raw, schema, base_dir);
     module.check(cfg);
+    check_expect(cfg);
     for (const char* key : {"seed", "runs"}) facts[key] = cfg[key];
     if (const auto files = files_in(cfg, schema); !files.empty()) {
-      std::string all = toml;
+      std::string all = hashed;
       for (const auto& file : files) all += read_file(file);
       facts["scenario_hash"] = hash_text(all);
     }
@@ -107,9 +195,20 @@ Reply execute(const Options& options, const std::string& toml, const fs::path& b
 
     std::vector<std::string> warnings;
     if (!module.repeats && cfg["runs"] != 1) warnings.push_back(module.name + " has nothing random: runs has no effect");
+    if (module.hints) module.hints(cfg, warnings);
+    const json expected = cfg.value("expect", json::array());
+    const unsigned threads = options.threads ? options.threads : std::max(1u, std::thread::hardware_concurrency());
     json results;
     if (options.command == "validate") {
       results = {{"valid", true}};
+      if (module.repeats) {  // a script can also go wrong while running, and only then the names of the results are known
+        json trial = cfg;
+        trial["runs"] = std::min(cfg["runs"].get<std::int64_t>(), kTrialRuns);
+        std::vector<std::string> ignored;  // about too few runs, for example
+        Job job{trial, trial["seed"].get<std::uint64_t>(), trial["runs"], threads, nullptr, ignored};
+        not_as_expected(expected, module.run(job));
+        results["trial_runs"] = trial["runs"];
+      }
     } else {
       std::ofstream trace;
       if (!options.trace_file.empty()) {
@@ -117,17 +216,28 @@ Reply execute(const Options& options, const std::string& toml, const fs::path& b
         if (!trace) throw ScenarioError("--trace", "cannot write to " + options.trace_file, "a writable file path");
         trace << facts.dump() << "\n";
       }
-      Job job{cfg, cfg["seed"].get<std::uint64_t>(), cfg["runs"], options.threads, trace.is_open() ? &trace : nullptr, warnings};
-      if (job.threads == 0) job.threads = std::max(1u, std::thread::hardware_concurrency());
+      Job job{cfg, cfg["seed"].get<std::uint64_t>(), cfg["runs"], threads, trace.is_open() ? &trace : nullptr, warnings};
       results = options.command == "sweep"
-                    ? sweep(module, raw, [&](const json& changed) { return validate(changed, schema, base_dir); }, options.params, job)
+                    ? sweep(module, raw, [&](const json& changed) {
+                                  refuse_new_names(raw, changed, schema);
+                                  return validate(changed, schema, base_dir);
+                                }, options.params, job)
                     : module.run(job);
       if (trace.is_open() && !trace.flush()) throw std::runtime_error("could not write all of " + options.trace_file);
     }
-    json body = reply_body("ok", facts);
+    if (options.command == "sweep" && !expected.empty()) warnings.push_back("[[expect]] is only checked by simrun run, not by sweep");
+    if (options.command != "run" || expected.empty()) {
+      json body = reply_body("ok", facts);
+      body["results"] = std::move(results);
+      body["warnings"] = warnings;
+      return {kOk, body};
+    }
+    const std::vector<Problem> problems = not_as_expected(expected, results);
+    facts["expect"] = std::format("{} of {} as expected", expected.size() - problems.size(), expected.size());
+    json body = problems.empty() ? reply_body("ok", facts) : failure("not_as_expected", facts, problems);
     body["results"] = std::move(results);
     body["warnings"] = warnings;
-    return {kOk, body};
+    return {problems.empty() ? kOk : kNotAsExpected, body};
   } catch (const ScenarioError& e) {
     return {kInvalid, failure("invalid_scenario", facts, e.problems)};
   } catch (const ScriptError& e) {
@@ -186,6 +296,7 @@ static Options parse_options(const std::vector<std::string>& args) {
     else if (runs_scenario && name == "--threads") o.threads = parse_number<unsigned>(name, value, 1, 1024);
     else if (runs_scenario && name == "--timeout") o.timeout_s = parse_number<double>(name, value, 0.01, 1e6);
     else if (runs_scenario && name == "--max-mem") o.max_memory_mb = parse_number<std::int64_t>(name, value, 32, 1e6);
+    else if (runs_scenario && name == "--set") o.sets.push_back(value);
     else if (runs_scenario && name == "--json") o.json_file = value;
     else if (runs_scenario && name == "--trace") o.trace_file = value;
     else throw ScenarioError(name, "unknown option for " + o.command, "see: simrun help");
@@ -283,7 +394,8 @@ int run_command_line(int argc, char** argv) {
   try {
     if (!args.empty() && args[0] == "__child") return child_main(parse_options({args.begin() + 1, args.end()}));
     const std::string command = args.empty() ? "help" : args[0];
-    if (command == "help" || command == "--help" || command == "-h" || command == "--version") {
+    const bool asks_help = std::any_of(args.begin(), args.end(), [](const std::string& a) { return a == "--help" || a == "-h"; });
+    if (command == "help" || command == "--version" || asks_help) {
       reply.body = {{"status", "ok"}, {"engine_version", SIMRUN_VERSION}, {"usage", kUsage}};
     } else {
       const Options o = parse_options(args);

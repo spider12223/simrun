@@ -7,8 +7,8 @@ simrun list
 simrun schema <module>
 simrun example <module> [--out FILE]
 simrun validate <scenario.toml>
-simrun run <scenario.toml> [--seed N] [--runs N] [--threads N] [--timeout SEC] [--max-mem MB] [--json FILE] [--trace FILE]
-simrun sweep <scenario.toml> --param path=from:to:step [--param path=from:to:step] [same options as run]
+simrun run <scenario.toml> [--seed N] [--runs N] [--threads N] [--timeout SEC] [--max-mem MB] [--set PATH=NUMBER] [--json FILE] [--trace FILE]
+simrun sweep <scenario.toml> --param path=from:to:step [--param path=value,value,...] [same options as run]
 ```
 
 Defaults: 60 seconds, 4096 MB, all processor threads. stdout is always one JSON object.
@@ -24,6 +24,7 @@ Defaults: 60 seconds, 4096 MB, all processor threads. stdout is always one JSON 
 | 3 | took too long | fewer `--runs`, or a higher `--timeout` |
 | 4 | too much memory | fewer `--runs`, or a higher `--max-mem` |
 | 5 | simrun crashed | a bug in simrun: keep the scenario and tell the user (https://github.com/spider12223/simrun/issues) |
+| 6 | a result is outside its `[[expect]]` range | `errors` names the result, its value and the range |
 
 ## Reading results
 
@@ -38,7 +39,25 @@ Defaults: 60 seconds, 4096 MB, all processor threads. stdout is always one JSON 
 
 - Paths look like `player.armor`, `boss.phases[0].attack.damage`, `vars.drop_chance`. Only numbers can be swept.
 - One parameter gives a table, two give a grid of the module's main result. `--trace` keeps all results of all points.
+- `--set path=number` changes a number for one `run` or `sweep`. The answer repeats it under `set`.
+- A misspelled path, variable or name in a formula is an error that lists the known names.
 - Every point uses the same seed, so differences come from the parameter and not from luck.
+
+## Balance checks in a project's tests
+
+`[[expect]]` turns a scenario into a test. Put it at the end of the file, as often as needed, with `min`, `max` or both:
+
+```toml
+[[expect]]
+result = "win_rate"     # any number in results; parts joined with a dot, like "time_to_kill_s.mean"
+min = 0.55
+max = 0.75
+```
+
+- `simrun run` ends with exit code 0 if everything holds and 6 if not. `sweep` does not check it.
+- The seed is fixed, so the check never fails by chance. Leave room in the range for changes that are fine.
+- The scenario is a copy of the game's numbers, and a copy gets old. Let the project's tests write the scenario from the real
+  data, or compare the two and fail when they differ.
 
 ## Lua formulas
 

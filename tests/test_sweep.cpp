@@ -1,4 +1,5 @@
 #include "helpers.hpp"
+#include "core/module.hpp"
 
 TEST_SUITE_BEGIN("sweep");
 
@@ -99,6 +100,28 @@ TEST_CASE("wrong sweeps get clear errors") {
   CHECK(error("player.attack.damge=1:2:1")["field"] == "player.attack.damge");
   CHECK(error("player.attack.crit_chance=0.5:1.5:0.5")["field"] == "player.attack.crit_chance");
   CHECK(error("player.attack=1:2:1")["field"] == "player.attack");
+}
+
+TEST_CASE("a list of values instead of a range") {
+  json r = results(kFight, sweep({"player.attack.damage=10,50,20"}));
+  REQUIRE(r["rows"].size() == 3);
+  CHECK(r["rows"][1][0] == 50);
+  CHECK(r["rows"][1][2] == 2);
+  CHECK(results(kFight, sweep({"player.attack.damage=20"}))["rows"].size() == 1);
+}
+
+TEST_CASE("a sweep never invents a name that the scenario does not have") {
+  const std::string script = "module = 'custom'\nruns = 10\n[formulas]\nrun = 'return vars.reach'\n[vars]\nreach = 1\n";
+  const simrun::Reply typo = run(script, sweep({"vars.reech=1:2:1"}));
+  INFO(typo.body.dump(2));
+  CHECK(typo.code == 1);
+  CHECK(typo.body["errors"][0]["field"] == "vars.reech");
+  CHECK(has(typo.body["errors"][0]["expected"], "reach"));
+  CHECK(results(script, sweep({"vars.reach=1:2:1"}))["rows"].size() == 2);
+  CHECK(run(simrun::examples().at("path"), sweep({"tiles.Q.cost=1:2:1"})).code == 1);
+  const std::string tree = "module = 'skilltree'\nbudget = 1\nstart = ['a']\nnodes = [{id = 'a', stats = {damage = 1}}]\n[formulas]\nscore = 'return stats.damage'\n";
+  CHECK(run(tree, sweep({"nodes[0].stats.damge=1:2:1"})).code == 1);
+  CHECK(run(tree, sweep({"nodes[0].stats.damage=1:2:1"})).code == 0);
 }
 
 TEST_SUITE_END();

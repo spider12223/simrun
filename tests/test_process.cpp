@@ -1,5 +1,6 @@
 // Runs the real programs and checks exit codes and JSON, exactly as a user would see them.
 #include "helpers.hpp"
+#include "core/module.hpp"
 
 using namespace simrun;
 
@@ -102,6 +103,55 @@ TEST_CASE("wrong command lines are explained, with exit code 1") {
   CHECK(call(SIMRUN_EXE, {"run", "x.toml", "--seed", "abc"}).body["errors"][0]["field"] == "--seed");
   CHECK(call(SIMRUN_EXE, {"run", "x.toml", "--seed"}).body["errors"][0]["field"] == "--seed");
   CHECK(call(SIMRUN_EXE, {"run", "x.toml", "--runs", "0"}).body["errors"][0]["field"] == "--runs");
+}
+
+TEST_CASE("a balance check that fails has its own exit code") {
+  TempDir dir;
+  const std::string fight = simrun::examples().at("combat") + "\n[[expect]]\nresult = 'win_rate'\n";
+  CHECK(call(SIMRUN_EXE, {"run", dir.write("good.toml", fight + "min = 0.5\nmax = 0.8\n")}).code == 0);
+  Seen seen = call(SIMRUN_EXE, {"run", dir.write("bad.toml", fight + "min = 0.9\n")});
+  CHECK(seen.code == 6);
+  CHECK(seen.body["status"] == "not_as_expected");
+  CHECK(seen.body["results"]["win_rate"].is_number());
+}
+
+TEST_CASE("--set changes numbers for one run and says so") {
+  TempDir dir;
+  const std::string file = dir.write("s.toml", "module = 'custom'\nruns = 5\n[formulas]\nrun = 'return vars.reach * vars.count'\n[vars]\nreach = 1\ncount = 1\n");
+  Seen plain = call(SIMRUN_EXE, {"run", file}), changed = call(SIMRUN_EXE, {"run", file, "--set", "vars.reach=2.5", "--set", "vars.count=2"});
+  CHECK(changed.body["results"]["value"]["mean"] == 5);
+  CHECK(changed.body["set"] == json{{"vars.reach", 2.5}, {"vars.count", 2}});
+  CHECK(changed.body["scenario_hash"] != plain.body["scenario_hash"]);
+  CHECK(!plain.body.contains("set"));
+  CHECK(call(SIMRUN_EXE, {"sweep", file, "--set", "vars.count=3", "--param", "vars.reach=1,2"}).body["results"]["rows"][1][1] == 6);
+  for (const char* bad : {"vars.reech=1", "vars.reach", "vars.reach=x", "rnus=5"}) {
+    Seen seen = call(SIMRUN_EXE, {"run", file, "--set", bad});
+    CHECK_MESSAGE(seen.code == 1, bad);
+  }
+  CHECK(call(SIMRUN_EXE, {"sweep", file, "--set", "vars.reach=3", "--param", "vars.reach=1,2"}).code == 1);
+}
+
+TEST_CASE("help works after a command too") {
+  for (const char* command : {"run", "sweep", "schema"}) CHECK(call(SIMRUN_EXE, {command, "--help"}).body.contains("usage"));
+}
+
+TEST_CASE("the reason of a failure comes right after the status") {
+  TempDir dir;
+  const std::string file = dir.write("s.toml", "module = 'custom'\nnotes = 'long'\nrnus = 5\n[formulas]\nrun = 'return 1'\n");
+  const std::string output = run_child({SIMRUN_EXE, "run", file}, 60, 0).output;
+  CHECK(output.find("\"errors\"") < output.find("\"engine_version\""));
+  CHECK(output.find("\"errors\"") < output.find("\"notes\""));
+}
+
+TEST_CASE("validate plays a few runs, so it finds mistakes that a script only makes while running") {
+  TempDir dir;
+  const std::string start = "module = 'custom'\nruns = 1000000\n[formulas]\n";
+  Seen seen = call(SIMRUN_EXE, {"validate", dir.write("bad.toml", start + "run = 'if run == 3 then return nil + 1 end return 1'\n")});
+  CHECK(seen.code == 2);
+  CHECK(call(SIMRUN_EXE, {"validate", dir.write("name.toml", start + "run = 'return 1'\n[[expect]]\nresult = 'valeu.mean'\nmin = 1\n")}).code == 1);
+  Seen good = call(SIMRUN_EXE, {"validate", dir.write("good.toml", start + "run = 'return 1'\n[[expect]]\nresult = 'value.mean'\nmin = 5\n")});
+  CHECK(good.code == 0);  // only the names are checked here, not the values
+  CHECK(good.body["results"]["valid"] == true);
 }
 
 TEST_SUITE_END();

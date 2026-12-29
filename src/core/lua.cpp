@@ -23,6 +23,17 @@ static const char* const kSafeEnvironment = R"lua(
       __metatable = false,
     })
   end
+  -- A misspelled name would quietly be nil, and 'vars.chanse or 7' a wrong answer. `known`: names that may be nil.
+  local function strict(t, start, known)
+    return lock(setmetatable(t, { __index = function(_, k)
+      if known and known[k] then return nil end
+      local names = {}
+      for name in next, known or t do names[#names + 1] = tostring(name) end
+      table.sort(names)
+      local more = #names > 20 and ", ..." or ""
+      error("'" .. start .. tostring(k) .. "' does not exist, known: " .. table.concat(names, ", ", 1, math.min(#names, 20)) .. more, 2)
+    end }))
+  end
   local function copy(t, without)
     local out = {}
     for k, v in pairs(t) do if not without[k] then out[k] = v end end
@@ -34,12 +45,12 @@ static const char* const kSafeEnvironment = R"lua(
   local strings = getmetatable("")
   strings.__index = safe_string
   strings.__metatable = false
-  return lock({
+  return strict({
     assert = assert, error = error, ipairs = ipairs, next = next, pairs = pairs, select = select,
     tonumber = tonumber, tostring = tostring, type = type,
     random = random, tries = tries, successes = successes, normal = normal,
     math = lock(safe_math), string = safe_string, table = lock(copy(table, {})), utf8 = lock(copy(utf8, {})),
-  }), lock
+  }, ""), strict
 )lua";
 // shortcut: tostring({}) shows a memory address, so a script that turns that text into a number is not
 // repeatable. Replace tostring if anybody ever needs it for tables.
@@ -65,7 +76,7 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
   sol::protected_function_result safe = state_.safe_script(kSafeEnvironment, sol::script_pass_on_error);
   if (!safe.valid()) throw std::runtime_error(std::string("Lua setup failed: ") + safe.get<sol::error>().what());
   safe_ = safe.get<sol::table>(0);
-  lock_ = safe.get<sol::protected_function>(1);
+  strict_ = safe.get<sol::protected_function>(1);
   lua_sethook(L, on_tick, LUA_MASKCOUNT, kInstructionsPerTick);
   limit_ = kMaxMemory;
 }
@@ -133,7 +144,9 @@ void Lua::on_tick(lua_State* L, lua_Debug*) {
   if (++lua.ticks_ > lua.max_instructions_ / kInstructionsPerTick) luaL_error(L, "too many instructions (endless loop?)");
 }
 
-sol::table Lua::locked(const sol::table& t) { return lock_(t).get<sol::table>(); }
+sol::table Lua::locked(const sol::table& t, const std::string& name, const sol::object& known) {
+  return strict_(t, name + ".", known).get<sol::table>();
+}
 
 // Everything in the safe environment. A name missing here still works, only a little slower.
 static const char* const kSafeNames[]{"assert", "error", "ipairs", "next", "pairs", "select", "tonumber", "tostring", "type",

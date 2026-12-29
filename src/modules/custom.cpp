@@ -4,9 +4,11 @@
 #include "core/stats.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <memory>
+#include <set>
 
 namespace simrun {
 namespace {
@@ -27,7 +29,7 @@ class Script {
     lua_.limit_instructions(cfg["max_instructions"]);
     sol::table vars = lua_.state().create_table();
     for (const auto& [name, value] : cfg["vars"].items()) vars[name] = value.get<double>();
-    vars_ = lua_.locked(vars);
+    vars_ = lua_.locked(vars, "vars");
   }
 
   // Calls the script for one run, then take(name, value, is it true/false) for everything it returned.
@@ -127,6 +129,25 @@ json run(Job& job) {
   return parallel_fields(job.threads, fields);
 }
 
+// Numbers from [vars] that the script never reads, as far as its text shows.
+void unread_vars(const json& cfg, std::vector<std::string>& warnings) {
+  const std::string body = cfg["formulas"]["run"];
+  const auto word = [&](std::size_t i) { return i < body.size() && (std::isalnum(static_cast<unsigned char>(body[i])) || body[i] == '_'); };
+  const auto skip_spaces = [&](std::size_t i) { return std::min(body.find_first_not_of(" \t\r\n", i), body.size()); };
+  std::set<std::string> read;
+  for (std::size_t at = body.find("vars"); at != std::string::npos; at = body.find("vars", at + 4)) {
+    if ((at > 0 && word(at - 1)) || word(at + 4)) continue;  // part of a longer name
+    const std::size_t dot = skip_spaces(at + 4);
+    if (dot == body.size() || body[dot] != '.') return;  // vars[name] or vars as a whole: anything may be read
+    const std::size_t start = skip_spaces(dot + 1);
+    std::size_t end = start;
+    while (word(end)) ++end;
+    read.insert(body.substr(start, end - start));
+  }
+  for (const auto& [name, value] : cfg["vars"].items())
+    if (!read.contains(name)) warnings.push_back("formulas.run never reads vars." + name + ", so changing it has no effect");
+}
+
 }  // namespace
 
 Module custom_module() {
@@ -148,6 +169,7 @@ Module custom_module() {
   };
   m.default_runs = 10000;
   m.check = [](const json& cfg) { Script{cfg}; };
+  m.hints = unread_vars;
   m.run = run;
   return m;
 }

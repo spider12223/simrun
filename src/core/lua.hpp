@@ -59,7 +59,8 @@ class Lua {
   Formula compile(const std::string& name, const std::string& inputs, const std::string& body);
 
   // A read-only view of a table, for giving tables to scripts.
-  sol::table locked(const sol::table& t);
+  // Reading a name that is not in it is an error that says name.key, except for the keys of `known`: those give nil.
+  sol::table locked(const sol::table& t, const std::string& name, const sol::object& known = sol::lua_nil);
 
   // How often scripts asked for random numbers so far.
   std::uint64_t draws() const { return draws_; }
@@ -146,7 +147,7 @@ class Lua {
   Rng* rng_ = &fallback_rng_;
   sol::state state_;
   sol::table safe_;
-  sol::protected_function lock_;
+  sol::protected_function strict_;
 };
 
 }  // namespace simrun

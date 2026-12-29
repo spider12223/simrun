@@ -10,7 +10,7 @@
 
 namespace simrun {
 
-enum Exit { kOk = 0, kInvalid = 1, kRuntime = 2, kTimeout = 3, kMemory = 4, kCrash = 5 };
+enum Exit { kOk = 0, kInvalid = 1, kRuntime = 2, kTimeout = 3, kMemory = 4, kCrash = 5, kNotAsExpected = 6 };
 
 struct Options {
   std::string command;
@@ -20,7 +20,8 @@ struct Options {
   double timeout_s = 60;
   std::int64_t max_memory_mb = 4096;
   std::string json_file, trace_file, out_file;
-  std::vector<std::string> params;  // sweep: "path=from:to:step"
+  std::vector<std::string> params;  // sweep: "path=from:to:step" or "path=1,2,5"
+  std::vector<std::string> sets;    // "path=number"
 };
 
 struct Reply {

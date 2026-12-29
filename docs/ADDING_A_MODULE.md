@@ -94,6 +94,7 @@ Then run `./build.ps1`. The example is tested automatically.
 - **Every number has a limit** (`.range(...)`), so typing mistakes are caught. Fields without `.def(...)` or
   `.optional()` are required.
 - **Rules between fields** go into `m.check`: `throw ScenarioError("field.name", "what is wrong", "what is expected")`.
+- **Likely mistakes that still run** (a number that nothing reads) can go into `m.hints`, which adds warnings.
   It runs before the simulation and also for `simrun validate`.
 - **Things that are not errors but matter** go to `job.warnings`.
 - **Keep the answer short.** Details for each run go to `job.trace` (if it is not null), one JSON value per line.

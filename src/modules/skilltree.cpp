@@ -142,7 +142,7 @@ class Scorer {
  public:
   explicit Scorer(const Setup& setup)
       : s_(setup), formula_(lua_.compile("formulas.score", kScoreInputs, s_.score)), stats_(lua_.state().create_table()),
-        has_(lua_.state().create_table()), locked_stats_(lua_.locked(stats_)), locked_has_(lua_.locked(has_)),
+        has_(lua_.state().create_table()), locked_stats_(lua_.locked(stats_, "stats")), locked_has_(lua_.locked(has_, "has", node_ids())),
         sums_(s_.stat_names.size()), shown_(sums_.size()) {
     for (const auto& name : s_.stat_names) stats_.raw_set(name, 0.0);
     for (const int start : s_.start) has_.raw_set(node(start).id, true);
@@ -173,6 +173,11 @@ class Scorer {
   const std::vector<double>& sums() const { return sums_; }
 
  private:
+  sol::table node_ids() {
+    sol::table ids = lua_.state().create_table();
+    for (const Node& n : s_.nodes) ids[n.id] = true;
+    return ids;
+  }
   const Node& node(int i) const { return s_.nodes[static_cast<std::size_t>(i)]; }
   const Setup& s_;
   Lua lua_;

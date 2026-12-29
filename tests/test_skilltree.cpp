@@ -156,7 +156,8 @@ TEST_CASE("wrong trees and scores get clear errors") {
   CHECK(first_error("module = 'skilltree'\nbudget = 1\nstart = ['q']\nnodes = [{id = 'a'}]\n[formulas]\nscore = 'return 1'")["field"] == "start[0]");
   CHECK(has(first_error(tree(2, kSmall, "return random()"))["problem"], "must not use random()"));
   CHECK(has(first_error(tree(2, kSmall, "stats.dmg = 5 return 1"))["problem"], "cannot change 'dmg'"));
-  CHECK(has(first_error(tree(2, kSmall, "return stats.typo"))["problem"], "returned nil"));
+  CHECK(has(first_error(tree(2, kSmall, "return stats.typo or 7"))["problem"], "'stats.typo' does not exist"));
+  CHECK(has(first_error(tree(2, kSmall, "return has.typo and 1 or 0"))["problem"], "'has.typo' does not exist"));
   auto lonely = run(tree(2, "{id = 'a', links = ['s']}, {id = 'island'}", "return points"));
   CHECK(has(lonely.body["warnings"].dump(), "island"));
 }

@@ -1,5 +1,6 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "helpers.hpp"
+#include "core/module.hpp"
 
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
@@ -201,6 +202,69 @@ TEST_CASE("output keeps flat values on one line") {
   CHECK(pretty({{"results", value}}) ==
         "{\n  \"results\": {\n    \"a\": 1,\n    \"stats\": {\"mean\":1,\"max\":2},\n"
         "    \"rows\": [\n      [1,2],\n      [3,4]\n    ]\n  }\n}");
+}
+
+// 100 HP, 10 damage per second: always won after exactly 10 seconds.
+static const char* const kKnownFight = "module = 'combat'\nruns = 5\n[player]\nhp = 100\nattack = {damage = 10, interval_s = 1}\n"
+                                       "[boss]\nhp = 100\nphases = [{until_hp_pct = 0, attack = {damage = 1, interval_s = 50}}]\n";
+
+static simrun::Reply expecting(const std::string& list) { return run(kKnownFight + list); }
+
+TEST_CASE("results that are as expected") {
+  const simrun::Reply reply = expecting("[[expect]]\nresult = 'win_rate'\nmin = 1\n[[expect]]\nresult = 'time_to_kill_s.mean'\nmin = 10\nmax = 10\n");
+  INFO(reply.body.dump(2));
+  CHECK(reply.code == 0);
+  CHECK(reply.body["status"] == "ok");
+  CHECK(reply.body["expect"] == "2 of 2 as expected");
+  CHECK(!run(kKnownFight).body.contains("expect"));
+}
+
+TEST_CASE("a result outside its range has its own exit code, and the results are still there") {
+  const simrun::Reply reply = expecting("[[expect]]\nresult = 'win_rate'\nmin = 0.5\n[[expect]]\nresult = 'time_to_kill_s.mean'\nmin = 20\nmax = 30\n");
+  INFO(reply.body.dump(2));
+  CHECK(reply.code == 6);
+  CHECK(reply.body["status"] == "not_as_expected");
+  CHECK(reply.body["expect"] == "1 of 2 as expected");
+  REQUIRE(reply.body["errors"].size() == 1);
+  CHECK(reply.body["errors"][0]["field"] == "expect[1]");
+  CHECK(has(reply.body["errors"][0]["problem"], "time_to_kill_s.mean is 10"));
+  CHECK(has(reply.body["errors"][0]["expected"], "20 to 30"));
+  CHECK(reply.body["results"]["win_rate"] == 1);
+}
+
+TEST_CASE("a result without a value is not as expected") {
+  std::string hopeless = kKnownFight;  // the player never wins, so there is no time to kill
+  hopeless.replace(hopeless.find("damage = 1,"), 11, "damage = 1000,");
+  hopeless.replace(hopeless.find("interval_s = 50"), 15, "interval_s = 1.5");
+  const simrun::Reply reply = run(hopeless + "[[expect]]\nresult = 'time_to_kill_s.mean'\nmax = 30\n");
+  INFO(reply.body.dump(2));
+  CHECK(reply.code == 6);
+  CHECK(has(reply.body["errors"][0]["problem"], "no value"));
+}
+
+TEST_CASE("mistakes in expect are scenario errors") {
+  CHECK(first_error(std::string(kKnownFight) + "[[expect]]\nresult = 'win_rate'\n")["field"] == "expect[0]");
+  CHECK(first_error(std::string(kKnownFight) + "[[expect]]\nresult = 'win_rate'\nmin = 2\nmax = 1\n")["field"] == "expect[0]");
+  const simrun::Reply reply = expecting("[[expect]]\nresult = 'winrate'\nmin = 1\n");
+  CHECK(reply.code == 1);
+  CHECK(reply.body["errors"][0]["field"] == "expect[0].result");
+  CHECK(has(reply.body["errors"][0]["expected"], "win_rate"));
+}
+
+TEST_CASE("a yes or no result counts as 1 or 0") {
+  const std::string map = simrun::examples().at("path");
+  CHECK(run(map + "\n[[expect]]\nresult = 'found'\nmin = 1\n").code == 0);
+  CHECK(run(map + "\n[[expect]]\nresult = 'found'\nmax = 0\n").code == 6);
+}
+
+TEST_CASE("sweep says that it does not check expect") {
+  simrun::Options o;
+  o.params = {"boss.hp=100:200:100"};
+  const simrun::Reply reply = run(std::string(kKnownFight) + "[[expect]]\nresult = 'win_rate'\nmax = 0\n", o);
+  INFO(reply.body.dump(2));
+  CHECK(reply.code == 0);
+  REQUIRE(reply.body["warnings"].size() == 1);
+  CHECK(has(reply.body["warnings"][0], "expect"));
 }
 
 TEST_SUITE_END();

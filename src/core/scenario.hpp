@@ -93,6 +93,10 @@ json schema_json(const Field& schema);
 // Changes one value, by a path like "boss.phases[0].attack.damage".
 void set_path(json& root, const std::string& path, double value);
 
+// Maps ([vars], tiles, stats) take any name, so there a misspelled path would quietly add a new entry.
+// Throws if `after` has an entry in a map that `before` does not have.
+void refuse_new_names(const json& before, const json& after, const Field& schema, const std::string& field = "");
+
 // The whole text as a normal decimal number, or nothing. (Apple's std::from_chars cannot read decimals.)
 std::optional<double> read_number(const std::string& text);
 

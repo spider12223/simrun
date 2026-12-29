@@ -16,6 +16,8 @@ math: use the project's own language and tools for those.
 
 Run `simrun list`. If the command is not found, tell the user that simrun is not installed and ask whether to install it. The
 steps are in https://github.com/spider12223/simrun#install (one file, no administrator rights). Do not install it unasked.
+These instructions need `engine_version` 1.2.0 or newer. An older program does not know `--set` and `[[expect]]`: the same steps
+update it.
 
 What it touches: it reads the scenario and the files that the scenario names, and writes only files given with `--out`, `--json`
 and `--trace`. It has no network code, and stops a job after 60 seconds or at 4096 MB unless told otherwise. By default it uses
@@ -39,9 +41,11 @@ all processor threads for that time (`--threads` lowers it). The user's own perm
 2. Copy an example into the project: `simrun example combat --out sim/boss.toml` (it never overwrites a file).
 3. Edit it. Take real numbers from the project's code or data files, and say where they come from in `game`, `game_version`
    and `notes`. If a number is a guess, tell the user.
-4. Check it: `simrun validate sim/boss.toml`
+4. Check it: `simrun validate sim/boss.toml`. It also plays 20 trial runs, to find mistakes in formulas.
 5. Run it with a fixed seed (in the file, or `--seed 42`): `simrun run sim/boss.toml`
 6. To choose a value, sweep it: `simrun sweep sim/boss.toml --param boss.hp=30000:60000:5000`. Give `--param` twice for a grid.
+   A list works too: `--param boss.hp=30000,45000`. To change other numbers for one run without editing the file:
+   `--set player.armor=40`, as often as needed.
 7. Report it in simple words, as described below.
 
 ## How to report the result
@@ -54,7 +58,9 @@ all processor threads for that time (`--threads` lowers it). The user's own perm
   that in the first sentence ("too weak for players with less than 40 armor"), and ask for that one number.
 - Say once, in one sentence, that this is a model of the game and the real game may differ. Name the one missing thing that matters
   most, and any guess that could change the answer.
-- The project's own tests answer another question: does the code work? Mention that only if the user might rely on simrun for it.
+- If the user also needs to know whether the game's code works (online play, saves, menus, crashes), offer to build or extend the test
+  that plays the real game, with the `game-tests` skill, and to put this scenario into it as its balance check (`[[expect]]`, see the
+  reference). The two belong together.
 
 ## Getting reliable answers
 

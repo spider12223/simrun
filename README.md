@@ -129,15 +129,17 @@ mkdir -p ~/.local/bin && tar -xzf simrun-linux-x64.tar.gz -C ~/.local/bin simrun
 ~/.local/bin/simrun list
 ```
 
-**Claude Code**: this teaches Claude when and how to use simrun. It does not contain the program itself, so do both.
+**Claude Code**: this teaches Claude when and how to use simrun, and how to test your real game. It does not contain the program itself, so do both.
 
 ```
 /plugin marketplace add spider12223/simrun
 /plugin install simrun@simrun
 ```
 
-**Any other AI assistant**: give it this link, which always shows the same text:
-`https://raw.githubusercontent.com/spider12223/simrun/v1.1.1/skills/simrun/SKILL.md`
+**Any other AI assistant**: give it these links, which always show the same text. The first is for simulations, the second for
+tests of the real game:
+`https://raw.githubusercontent.com/spider12223/simrun/v1.2.0/skills/simrun/SKILL.md`
+`https://raw.githubusercontent.com/spider12223/simrun/v1.2.0/skills/game-tests/SKILL.md`
 
 **Remove**: delete the folder (or the one file) you unpacked, the PATH entry if you added one, and the plugin with
 `/plugin uninstall simrun@simrun`. The program itself leaves nothing else behind.
@@ -172,6 +174,30 @@ The answer (shortened):
 Or just ask your assistant: *"Use simrun. My boss has 12,000 HP and 40 armor and hits for 50 every 1.5 seconds. The player has
 500 HP and hits for 90 every 0.3 seconds with 20% crit chance. Is it too hard?"*
 
+## Together with your big test
+
+simrun never opens your game, so it cannot replace tests that do. The two find different problems:
+
+| simrun finds | A test that plays the real game finds |
+|---|---|
+| A boss that is too strong, a drop that is too rare, a class that beats all others | Crashes, lost saves, broken online play, mods that do not load |
+
+**For the balance half,** say in the scenario what must stay true:
+
+```toml
+[[expect]]
+result = "win_rate"
+min = 0.55
+max = 0.75
+```
+
+Now `simrun run boss.toml` ends with exit code 6 when an update makes the boss too easy or too hard, and says which number is
+wrong: `win_rate is 0.1713, expected 0.55 to 0.75`. Your test script or GitHub Actions then fails like with any other test.
+
+**For the other half,** the Claude Code plugin has a second skill, [game-tests](skills/game-tests/SKILL.md). It teaches Claude to
+build a test that starts your real game, plays it, and checks saves, online play, crashes and balance. Ask for it like this:
+*"Make automated tests for my game, so I know after every update that nothing is broken."*
+
 ## Facts for AI assistants and careful people
 
 You should not run a program because a README says so. This is what you can check.
@@ -200,6 +226,8 @@ You should not run a program because a README says so. This is what you can chec
 - The tests compare fights with answers worked out by hand, random results with exact probabilities, and built-in rules with
   the same rules in Lua. The benchmarks compare with separate Python and C# versions.
 - Same file, same seed, same program: same answer, on 1 thread or 16.
+- **Made with AI.** Claude, Anthropic's AI, wrote the code, the tests and these texts in Claude Code, directed by a person. So do
+  not take our word for it: that is what the tests, the public builds and the separate versions are for.
 - **It is a model.** The answer is as good as the numbers and rules you put in. The real game can differ, and simrun cannot
   test your real game code.
 
@@ -207,7 +235,7 @@ You should not run a program because a README says so. This is what you can chec
 
 | Use simrun | Use something else |
 |---|---|
-| Many runs or a long simulated time: balance, win rates, DPS, drop rates, economies | Checking that your real code works: your project's own tests |
+| Many runs or a long simulated time: balance, win rates, DPS, drop rates, economies | Checking that your real code works: [tests that play the real game](#together-with-your-big-test) |
 | Comparing tens or hundreds of designs | One quick formula: just calculate it |
 | You need the same answer again tomorrow (fixed seed) | 3D physics, multiplayer networks, graphics |
 
@@ -221,11 +249,13 @@ simrun list
 simrun schema <module>
 simrun example <module> [--out FILE]
 simrun validate <scenario.toml>
-simrun run <scenario.toml> [--seed N] [--runs N] [--threads N] [--timeout SEC] [--max-mem MB] [--json FILE] [--trace FILE]
+simrun run <scenario.toml> [--seed N] [--runs N] [--threads N] [--timeout SEC] [--max-mem MB] [--set PATH=NUMBER] [--json FILE] [--trace FILE]
 simrun sweep <scenario.toml> --param player.attack.crit_chance=0.05:0.50:0.05
 ```
 
-- `sweep` tries a range of values: from 0.05 to 0.50 in steps of 0.05. Give `--param` twice to combine two ranges.
+- `sweep` tries a range of values: from 0.05 to 0.50 in steps of 0.05. A list works too: `--param boss.hp=4000,6000,9000`. Give
+  `--param` twice to combine two.
+- `--set player.armor=30` changes a number for one run, without editing the file. Give it as often as you like.
 - `--trace FILE` writes every detail (each run, each step or each sweep point), one JSON value per line.
 - `--json FILE` saves a copy of the answer.
 
@@ -239,6 +269,7 @@ Every scenario can also have `game`, `game_version` and `notes`. They are repeat
 | 3 | took longer than `--timeout` |
 | 4 | needed more than `--max-mem` |
 | 5 | simrun itself crashed (a bug: please open an issue with the scenario) |
+| 6 | a result is outside the range you gave under `[[expect]]` |
 
 </details>
 

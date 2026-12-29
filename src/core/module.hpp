@@ -30,6 +30,7 @@ struct Module {
   std::int64_t default_runs = 1;
   bool repeats = true;                     // false: nothing is random, so more runs change nothing
   std::function<void(const json& cfg)> check = [](const json&) {};  // rules a schema cannot express
+  std::function<void(const json& cfg, std::vector<std::string>& warnings)> hints = {};  // likely mistakes, found without running
   std::function<json(Job&)> run = {};
 };
 

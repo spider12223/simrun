@@ -226,6 +226,27 @@ void set_path(json& root, const std::string& path, double value) {
   *here = value;
 }
 
+void refuse_new_names(const json& before, const json& after, const Field& schema, const std::string& field) {
+  static const json kNone;
+  const auto old = [&](const auto& key) -> const json& { return before.contains(key) ? before.at(key) : kNone; };
+  if (schema.type == Type::table && after.is_object()) {
+    for (const Field& child : schema.children)
+      if (after.contains(child.name)) refuse_new_names(old(child.name), after.at(child.name), child, field.empty() ? child.name : field + "." + child.name);
+  } else if (schema.type == Type::list && after.is_array()) {
+    for (std::size_t i = 0; i < after.size(); ++i)
+      refuse_new_names(before.is_array() && i < before.size() ? before[i] : kNone, after[i], schema.children[0], std::format("{}[{}]", field, i));
+  } else if (schema.type == Type::map && after.is_object()) {
+    for (const auto& [key, value] : after.items()) {
+      if (!before.contains(key)) {
+        std::string names;
+        for (const auto& [name, unused] : before.items()) names += (names.empty() ? "" : ", ") + name;
+        throw ScenarioError(field + "." + key, "is not in the scenario", names.empty() ? "a name that is in the scenario" : "one of: " + names);
+      }
+      refuse_new_names(before.at(key), value, schema.children[0], field + "." + key);
+    }
+  }
+}
+
 // --- files ------------------------------------------------------------------
 
 std::optional<double> read_number(const std::string& text) {

@@ -27,6 +27,23 @@ TEST_CASE("drop rates: a 5% drop takes 20 kills on average, and a pity timer hel
   CHECK(results(body + "[vars]\nchance = 0.05\npity = 30")["value"]["mean"].get<double>() == doctest::Approx(15.71).epsilon(0.02));
 }
 
+TEST_CASE("a misspelled name is an error, never a silent nil") {
+  const std::string vars = "[vars]\nchance = 0.1\npity = 30";
+  json error = first_error(custom("return vars.chanse or 7") + vars);
+  CHECK(has(error["problem"], "'vars.chanse' does not exist"));
+  CHECK(has(error["problem"], "chance, pity"));
+  CHECK(has(first_error(custom("return hpz or 7"))["problem"], "'hpz' does not exist"));
+}
+
+TEST_CASE("a number that the script never reads gets a warning") {
+  const std::string vars = "[vars]\nchance = 0.1\nunused = 5";
+  const simrun::Reply one = run(custom("return vars.chance") + vars);
+  REQUIRE(one.body["warnings"].size() == 1);
+  CHECK(has(one.body["warnings"][0], "vars.unused"));
+  CHECK(run(custom("return vars.chance + vars['un' .. 'used']") + vars).body["warnings"].empty());  // cannot be known
+  CHECK(run(custom("local v = vars return v.chance + v.unused") + vars).body["warnings"].empty());
+}
+
 TEST_CASE("the same results with 1 thread and many threads") {
   const std::string text = custom("local s = 0 for i = 1, 20 do s = s + random(6) end return { sum = s, high = s > 80 }", "runs = 20000");
   simrun::Options one, many;

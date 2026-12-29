@@ -56,7 +56,7 @@ TEST_CASE("dangerous and unpredictable functions do not exist") {
   for (const char* name : {"os", "io", "package", "debug", "coroutine", "require", "load", "loadfile", "dofile",
                            "pcall", "xpcall", "getmetatable", "setmetatable", "rawset", "rawget", "collectgarbage",
                            "print", "_G"})
-    CHECK_MESSAGE(eval(std::string("return ") + name + " == nil and 1 or 0") == 1, name);
+    CHECK_MESSAGE(script_error(std::string("return ") + name + " == nil and 1 or 0").find("'" + std::string(name) + "' does not exist") != std::string::npos, name);
   CHECK(eval("return math.randomseed == nil and 1 or 0") == 1);
   CHECK(eval("return string.dump == nil and 1 or 0") == 1);
 }
@@ -210,7 +210,7 @@ TEST_CASE("wrong return values and script mistakes are explained with the formul
   CHECK(script_error("return 'x'") == "formulas.test: returned a string, expected a normal number");
   CHECK(script_error("local x = 1") == "formulas.test: returned nil, expected a normal number");
   CHECK(script_error("return 0/0") == "formulas.test: returned nan, expected a normal number");
-  CHECK(script_error("return a + missing").find("global 'missing'") != std::string::npos);
+  CHECK(script_error("return a + missing").find("'missing' does not exist") != std::string::npos);
 }
 
 TEST_CASE("a syntax error is a scenario error, so validate finds it") {

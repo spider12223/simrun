@@ -20,18 +20,24 @@ struct Param {
 };
 
 Param parse(const std::string& text) {
-  auto bad = [&](const std::string& why) { return ScenarioError("--param", "\"" + text + "\" " + why, "path=from:to:step, like player.armor=0:50:10"); };
+  auto bad = [&](const std::string& why) { return ScenarioError("--param", "\"" + text + "\" " + why, "path=from:to:step or path=value,value,..., like player.armor=0:50:10 or player.armor=0,20,50"); };
   const auto equals = text.find('=');
   if (equals == std::string::npos || equals == 0) throw bad("has no path or no values");
   Param param{text.substr(0, equals), {}};
+  const char separator = text.find(':', equals) == std::string::npos ? ',' : ':';
   std::vector<double> numbers;
   for (std::size_t at = equals + 1; at <= text.size();) {
-    const std::size_t stop = std::min(text.find(':', at), text.size());
+    const std::size_t stop = std::min(text.find(separator, at), text.size());
     const std::string part = text.substr(at, stop - at);
     const std::optional<double> x = read_number(part);
     if (!x) throw bad("has a part that is not a number: \"" + part + "\"");
     numbers.push_back(*x);
     at = stop + 1;
+  }
+  if (separator == ',') {
+    if (numbers.size() > kMaxPoints) throw bad(std::format("has more than {} values", kMaxPoints));
+    param.values = std::move(numbers);
+    return param;
   }
   if (numbers.size() != 3) throw bad("needs three numbers");
   const double from = numbers[0], to = numbers[1], step = numbers[2];
