@@ -213,6 +213,16 @@ static Reply show_example(const Options& o) {
   return {kOk, body};
 }
 
+// simrun may run without anybody watching, so it only replaces files that it wrote itself.
+static void check_replaceable(const std::string& option, const std::string& file, const std::string& own_start) {
+  if (file.empty() || !fs::exists(file)) return;
+  std::string start(own_start.size(), '\0');
+  std::ifstream in(file, std::ios::binary);
+  in.read(start.data(), static_cast<std::streamsize>(start.size()));
+  if (!fs::is_regular_file(file) || !in.is_open() || (in.gcount() > 0 && start != own_start))
+    throw ScenarioError(option, file + " already exists and was not written by simrun " + option, "a new file name");
+}
+
 static void print_line(const json& value) {
   const std::string line = value.dump(-1, ' ', false, json::error_handler_t::replace) + "\n";
   std::fwrite(line.data(), 1, line.size(), stdout);
@@ -280,6 +290,8 @@ int run_command_line(int argc, char** argv) {
       else if (command == "schema") reply = show_schema(o.target);
       else if (command == "example") reply = show_example(o);
       else {
+        check_replaceable("--json", o.json_file, "{\n  \"status\"");
+        check_replaceable("--trace", o.trace_file, "{\"scenario_hash\"");
         const auto start = std::chrono::steady_clock::now();
         reply = supervise(o, args);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -287,6 +299,7 @@ int run_command_line(int argc, char** argv) {
       }
     }
   } catch (const ScenarioError& e) {
+    json_file.clear();  // it may be the problem
     reply = {kInvalid, failure("invalid_command", json::object(), e.problems)};
   } catch (const std::exception& e) {
     reply = {kRuntime, failure("runtime_error", json::object(), {{"(engine)", e.what(), ""}})};

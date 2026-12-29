@@ -61,6 +61,7 @@ simrun sweep <scenario.toml> --param player.attack.crit_chance=0.05:0.50:0.05
 - `sweep` tries a range of values: from 0.05 to 0.50 in steps of 0.05. Give `--param` twice to combine two ranges.
 - `--trace FILE` writes every detail (each run, each step or each sweep point), one JSON value per line.
 - `--json FILE` saves a copy of the answer.
+- simrun only replaces files that it wrote itself, never your other files.
 - Without options: 60 seconds and 4096 MB at most, all processor threads.
 
 Every scenario can also have `game`, `game_version` and `notes`. They are repeated in the answer.

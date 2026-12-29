@@ -69,6 +69,23 @@ TEST_CASE("the shipped program does not contain the faulty module") {
   CHECK(call(SIMRUN_EXE, {"run", dir.write("s.toml", "module = 'faulty'\nmode = 'crash'")}).code == 1);
 }
 
+TEST_CASE("--json and --trace replace their own earlier output, but never another file") {
+  TempDir dir;
+  const std::string scenario = dir.write("s.toml", "module = 'custom'\nruns = 5\n[formulas]\nrun = 'return run'");
+  const std::string json_file = (dir.path / "out.json").string(), trace = (dir.path / "trace.jsonl").string();
+  for (int i = 0; i < 2; ++i) CHECK(call(SIMRUN_EXE, {"run", scenario, "--json", json_file, "--trace", trace}).code == 0);
+  const std::string precious = dir.write("settings.json", "{\"mine\": 1}");
+  for (const char* option : {"--json", "--trace"}) {
+    CAPTURE(option);
+    Seen seen = call(SIMRUN_EXE, {"run", scenario, option, precious});
+    CHECK(seen.code == 1);
+    CHECK(seen.body["errors"][0]["field"] == option);
+    CHECK(json::parse(std::ifstream(precious)) == json{{"mine", 1}});
+  }
+  const std::string empty = dir.write("empty.json", "");
+  CHECK(call(SIMRUN_EXE, {"run", scenario, "--json", empty}).code == 0);
+}
+
 TEST_CASE("list, schema and example answer with JSON") {
   Seen list = call(SIMRUN_EXE, {"list"});
   CHECK(list.code == 0);
