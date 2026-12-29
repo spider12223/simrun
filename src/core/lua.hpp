@@ -127,7 +127,7 @@ class Lua {
  private:
   static void* allocate(void* self, void* block, std::size_t old_size, std::size_t new_size);
   static void on_tick(lua_State* L, lua_Debug*);
-  double pick(double low, double high);
+  static int random(lua_State* L);
   static void push(lua_State* L, bool value) { lua_pushboolean(L, value); }
   static void push(lua_State* L, double value) { lua_pushnumber(L, value); }
   static void push(lua_State* L, int value) { lua_pushnumber(L, value); }

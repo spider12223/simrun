@@ -1,0 +1,40 @@
+# A Terraria-style mod wants to add a new Expert boss, the Storm Leviathan.
+# Question: how much HP should it have, so that the armor of this stage can beat it but not too easily?
+# All numbers are invented for this test. The rules follow Terraria: damage varies by 15% up or down, defense removes
+# half its value from hits on enemies and 75% from hits on players in Expert mode, and a crit doubles the damage after defense.
+module = "combat"
+game = "Terraria-style mod (invented)"
+game_version = "update 1.4: Storm Leviathan, Expert"
+notes = "Dodging is the boss's low hit chance. Potions and life regeneration are spread evenly over the player's hits."
+runs = 100000
+seed = 42
+max_time_s = 900
+
+[player]
+hp = 500
+armor = 70
+attack = { damage = 95, interval_s = 0.2, hit_chance = 0.9 }
+
+[boss]
+hp = 60000
+armor = 50
+phases = [
+  { until_hp_pct = 60, attack = { damage = 110, interval_s = 1.2, hit_chance = 0.12 } },
+  { until_hp_pct = 25, attack = { damage = 130, interval_s = 1.1, hit_chance = 0.14 } },
+  { until_hp_pct = 0, armor = 30, attack = { damage = 150, interval_s = 0.9, hit_chance = 0.15 } },
+]
+
+[formulas]
+damage = '''
+local random = random
+local hit = raw * (0.85 + 0.3 * random())
+if is_player then
+  hit = hit - armor * 0.5
+  if hit < 1 then hit = 1 end
+  if random() < 0.24 then hit = hit * 2 end                    -- 24% crit chance
+  return hit
+end
+if time > 180 then hit = hit * (1 + (time - 180) / 60) end     -- enrage after 3 minutes
+return math.max(1, hit - armor * 0.75)
+'''
+heal = "return is_player and 1.1 or 0"

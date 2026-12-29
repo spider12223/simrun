@@ -50,10 +50,11 @@ FetchContent_Declare(sol2_files
 FetchContent_MakeAvailable(box2d tomlplusplus nlohmann_json doctest lua sol2_files)
 
 # Only the harmless parts of Lua are compiled: os, io, package, debug and coroutine are not in the
-# program at all. lstate.c is replaced by a copy with a fixed hash seed (see the file).
+# program at all. lstate.c and lvm.c are wrapped: a fixed hash seed and faster counting (see the files).
 file(GLOB LUA_SOURCES ${lua_SOURCE_DIR}/src/l*.c)
-list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|lstate|linit|loadlib|liolib|loslib|ldblib|lcorolib)\\.c$")
-add_library(lua STATIC ${LUA_SOURCES} ${CMAKE_SOURCE_DIR}/cmake/lua_fixed_seed.c)
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|lstate|lvm|linit|loadlib|liolib|loslib|ldblib|lcorolib)\\.c$")
+add_library(lua STATIC ${LUA_SOURCES}
+  ${CMAKE_SOURCE_DIR}/cmake/lua_fixed_seed.c ${CMAKE_SOURCE_DIR}/cmake/lua_fast_count.c)
 target_include_directories(lua SYSTEM PUBLIC ${lua_SOURCE_DIR}/src)
 
 add_library(sol2 INTERFACE)

@@ -75,6 +75,8 @@ TEST_CASE("random numbers come from the engine's generator") {
   }
   CHECK(eval("return random(5, 5)") == 5);
   CHECK(script_error("return random(3, 1)").find("random") != std::string::npos);
+  CHECK(script_error("return random(nil)") == "formulas.test:1: bad argument #1 to 'random' (number expected, got nil)");
+  CHECK(script_error("return random(1, 2, 3)").find("random() takes no, one or two numbers") != std::string::npos);
 }
 
 TEST_CASE("answers are reused only when that cannot change them") {

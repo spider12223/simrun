@@ -57,9 +57,7 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
     luaL_requiref(L, name, open, 1);
     lua_pop(L, 1);
   }
-  state_.set_function("random", sol::overload([this] { return ++draws_, rng_->uniform(); },
-                                              [this](double high) { return pick(1, high); },
-                                              [this](double low, double high) { return pick(low, high); }));
+  lua_register(L, "random", random);
   sol::protected_function_result safe = state_.safe_script(kSafeEnvironment, sol::script_pass_on_error);
   if (!safe.valid()) throw std::runtime_error(std::string("Lua setup failed: ") + safe.get<sol::error>().what());
   safe_ = safe.get<sol::table>(0);
@@ -68,12 +66,20 @@ Lua::Lua() : state_(sol::default_at_panic, allocate, this) {
   limit_ = kMaxMemory;
 }
 
-double Lua::pick(double low, double high) {
-  ++draws_;
-  low = std::ceil(low);
-  high = std::floor(high);
-  if (!(low <= high) || low < -9e15 || high > 9e15) throw std::runtime_error("random(low, high) needs low <= high");
-  return static_cast<double>(rng_->between(static_cast<std::int64_t>(low), static_cast<std::int64_t>(high)));
+// A plain Lua function, because dice are rolled billions of times and sol2's wrapper costs more than the roll.
+int Lua::random(lua_State* L) {
+  Lua& lua = **static_cast<Lua**>(lua_getextraspace(L));
+  const int count = lua_gettop(L);
+  if (count > 2) return luaL_error(L, "random() takes no, one or two numbers");
+  ++lua.draws_;
+  if (count == 0) {
+    lua_pushnumber(L, lua.rng_->uniform());
+    return 1;
+  }
+  const double low = count == 2 ? std::ceil(luaL_checknumber(L, 1)) : 1, high = std::floor(luaL_checknumber(L, count));
+  if (!(low <= high) || low < -9e15 || high > 9e15) return luaL_error(L, "random(low, high) needs low <= high");
+  lua_pushnumber(L, static_cast<double>(lua.rng_->between(static_cast<std::int64_t>(low), static_cast<std::int64_t>(high))));
+  return 1;
 }
 
 void* Lua::allocate(void* self, void* block, std::size_t old_size, std::size_t new_size) {

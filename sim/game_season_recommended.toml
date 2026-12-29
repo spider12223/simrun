@@ -1,0 +1,63 @@
+# An online action RPG wants to add a season with a new gear upgrade system.
+# Question: which shard drop chance lets normal players finish their gear within the 90 days, without handing it out?
+# One run is one player's whole season: every elite kill, every shard and every upgrade attempt. All numbers are invented.
+module = "custom"
+game = "Online action RPG (invented)"
+game_version = "Season 5: Reforging"
+notes = "Players always upgrade their weakest item first and do not trade."
+runs = 100000
+seed = 42
+
+[vars]
+days = 90
+login_chance = 0.8        # plays on 80% of the days
+hours = 2                 # average hours on a day with play
+elites_per_hour = 60
+shard_chance = 0.16
+shard_pity = 40           # a shard for certain after 40 elites without one
+gold_per_elite = 100
+slots = 8
+max_level = 10
+
+[formulas]
+run = '''
+local v, rnd = vars, random
+local chance, pity, coins, slots = v.shard_chance, v.shard_pity, v.gold_per_elite, v.slots   -- locals are faster than vars
+local success = { 1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3 }   -- chance to reach level 1, 2, ... 10
+local level = {}
+for i = 1, v.slots do level[i] = 0 end
+local shards, gold, dry, kills, tries, fails, left = 0, 0, 0, 0, 0, 0, v.slots * v.max_level
+local finish_day = nil
+
+for day = 1, v.days do
+  if rnd() < v.login_chance then
+    local today = math.floor(v.hours * v.elites_per_hour * (0.5 + rnd()))
+    kills = kills + today
+    for _ = 1, today do
+      dry = dry + 1
+      if rnd() < chance or dry == pity then
+        shards = shards + 1
+        dry = 0
+      end
+      gold = gold + coins * (0.5 + rnd())
+    end
+    while left > 0 do
+      local slot = 1
+      for i = 2, slots do if level[i] < level[slot] then slot = i end end
+      local now = level[slot]
+      local shard_cost, gold_cost = 1 + now // 2, 300 * (now + 1)
+      if shards < shard_cost or gold < gold_cost then break end
+      shards, gold, tries = shards - shard_cost, gold - gold_cost, tries + 1
+      if rnd() < success[now + 1] or fails == 5 then             -- the 6th try in a row always works
+        level[slot], left, fails = now + 1, left - 1, 0
+      else
+        fails = fails + 1
+        if now >= 7 then level[slot], left = now - 1, left + 1 end   -- failing at +7 or higher loses a level
+      end
+    end
+    if left == 0 and not finish_day then finish_day = day end
+  end
+end
+return { finished = left == 0, finished_by_day_60 = (finish_day or 999) <= 60, gear_pct = 100 * (1 - left / (v.slots * v.max_level)),
+         gold_left = gold, upgrade_tries = tries, elites_killed = kills }
+'''
