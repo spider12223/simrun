@@ -42,10 +42,19 @@ all processor threads for that time (`--threads` lowers it). The user's own perm
 4. Check it: `simrun validate sim/boss.toml`
 5. Run it with a fixed seed (in the file, or `--seed 42`): `simrun run sim/boss.toml`
 6. To choose a value, sweep it: `simrun sweep sim/boss.toml --param boss.hp=30000:60000:5000`. Give `--param` twice for a grid.
-7. Explain the result in simple words: the answer first, then the two or three numbers behind it.
+7. Report it in simple words, as described below.
 
-**Always say that the results come from a model of the game and may differ from the real game**, and name what the
-model leaves out if it matters for the question.
+## How to report the result
+
+- Start with the answer and what to do about it, in the user's words: "The last boss is too weak. Give him about 9,000 HP." Then the
+  two or three numbers behind it.
+- Be as sure as the evidence is. Many runs settle what these numbers and rules lead to, so say that part plainly.
+- **Turn a guess into a sweep, not into a warning.** Sweep the guessed number over every value that is realistic. Either the answer
+  stays the same, and you can say so ("true for any player from 200 to 600 HP"), or you know the exact value where it changes. Then put
+  that in the first sentence ("too weak for players with less than 40 armor"), and ask for that one number.
+- Say once, in one sentence, that this is a model of the game and the real game may differ. Name the one missing thing that matters
+  most, and any guess that could change the answer.
+- The project's own tests answer another question: does the code work? Mention that only if the user might rely on simrun for it.
 
 ## Getting reliable answers
 

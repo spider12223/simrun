@@ -137,7 +137,7 @@ mkdir -p ~/.local/bin && tar -xzf simrun-linux-x64.tar.gz -C ~/.local/bin simrun
 ```
 
 **Any other AI assistant**: give it this link, which always shows the same text:
-`https://raw.githubusercontent.com/spider12223/simrun/v1.1.0/skills/simrun/SKILL.md`
+`https://raw.githubusercontent.com/spider12223/simrun/v1.1.1/skills/simrun/SKILL.md`
 
 **Remove**: delete the folder (or the one file) you unpacked, the PATH entry if you added one, and the plugin with
 `/plugin uninstall simrun@simrun`. The program itself leaves nothing else behind.
