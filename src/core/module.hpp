@@ -38,6 +38,7 @@ Module timing_module();
 Module path_module();
 Module skilltree_module();
 Module physics2d_module();
+Module beat_module();
 
 std::vector<Module>& modules();
 const Module* find_module(const std::string& name);

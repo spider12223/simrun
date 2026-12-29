@@ -1,0 +1,15 @@
+# Find the BPM and beat times of a sound.
+module = "beat"
+seed = 1
+
+# For a real song, delete [click_track] and use this instead (path relative to this file):
+# file = "song.wav"
+
+# A test sound made by simrun, with a loud click on every fourth beat.
+[click_track]
+bpm = 128
+duration_s = 30
+offset_s = 0.25
+accent_every = 4
+accent = 1.5
+noise = 0.02
