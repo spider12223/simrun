@@ -3,7 +3,7 @@
 namespace simrun {
 
 std::vector<Module>& modules() {
-  static std::vector<Module> all{combat_module()};
+  static std::vector<Module> all{combat_module(), timing_module()};
   return all;
 }
 

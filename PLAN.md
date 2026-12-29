@@ -28,7 +28,7 @@ limited child process, and prints a short JSON result.
 - [x] 1. Core: setup, command line, scenarios, PRNG, statistics, thread pool, limits, JSON, tests
 - [x] 2. combat
 - [x] 3. Speed check against Python and C# (BENCHMARKS.md)
-- [ ] 4. timing
+- [x] 4. timing
 - [ ] 5. path
 - [ ] 6. skilltree
 - [ ] 7. physics2d
