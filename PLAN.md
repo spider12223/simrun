@@ -34,7 +34,7 @@ limited child process, and prints a short JSON result.
 - [x] 7. physics2d
 - [x] 8. beat
 - [x] 9. sweep
-- [ ] 9b. custom: one Lua function per run, for drop rates and regular (non-game) projects. Added after the
+- [x] 9b. custom: one Lua function per run, for drop rates and regular (non-game) projects. Added after the
       request that simrun must also fit regular projects and very large simulations.
 - [x] 9c. Large-scale check: millions of runs, huge maps, big skill trees
 - [x] 10. README, docs/ADDING_A_MODULE.md, install script
