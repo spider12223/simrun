@@ -20,8 +20,20 @@ Look for tests the project already has, and extend them.
 
 ## The parts of a big test
 
-Write a test for every part that the game has. "Nothing is broken" includes all of them: a boss who suddenly kills everyone is as
-broken as a crash. A part is left out only if the game does not have it, or if its tool is not installed. Name those in your reply.
+Put this list at the top of the test file before you write the first test, and fill it in as you go:
+
+```
+Whole game:
+Saves:
+Chance:
+Online:
+Bad input:
+Crash and freeze:
+Balance:
+```
+
+After each colon comes the name of a test, "not in this game", or "<tool> is not installed". The work is done when every line is
+filled in, and the same list goes into the reply. Balance is on it because a boss who suddenly kills everyone is as broken as a crash.
 
 | Part | What the test does |
 |---|---|
@@ -31,7 +43,32 @@ broken as a crash. A part is left out only if the game does not have it, or if i
 | Online | Two real copies of the game with a connection between them that loses and delays messages. Both sides must end up with the same state. Includes leaving and joining again |
 | Bad input | Typing mistakes, a missing or broken save file, a broken mod |
 | Crash and freeze | Every test fails on an error text, a wrong exit code or no answer within the limit, and keeps the log |
-| Balance | A simrun scenario with `[[expect]]`, for example a win rate of 55 to 75%, with the numbers read from the game's own data (see the simrun skill) |
+| Balance | How often a player wins the hardest fight, or the whole game, stays in a range. See below |
+
+## The balance test
+
+Write a [simrun](https://github.com/spider12223/simrun) scenario for the fight with the simrun skill, and give it the range that is
+fine today:
+
+```toml
+[[expect]]
+result = "win_rate"
+min = 0.55
+max = 0.75
+```
+
+The test runs it with the numbers from the game's own data, so a changed number in the game reaches it. Exit code 6 means that the
+result left the range:
+
+```python
+def test_balance(self):
+    boss = game.BOSSES["king"]
+    run = subprocess.run(["simrun", "run", "sim/king.toml", "--set", f"boss.hp={boss['hp']}"], capture_output=True, text=True)
+    self.assertEqual(run.returncode, 0, run.stdout)
+```
+
+If the tests play whole fights anyway, compare how many of those are won with simrun's answer. A big difference means that the
+scenario no longer follows the game's rules. Tell the user today's number and ask if it is the difficulty they want.
 
 ## Prove that it works
 
@@ -49,8 +86,8 @@ retry.
 
 ## Report
 
-First what is broken, as a player would notice it ("your armor is gone after loading"), then how to run the tests, then what they do
-not cover. Ask before fixing the game itself.
+First what is broken, as a player would notice it ("your armor is gone after loading"), then how to run the tests, then the list of
+parts and what the tests do not cover. Ask before fixing the game itself.
 
 ## Engines
 
