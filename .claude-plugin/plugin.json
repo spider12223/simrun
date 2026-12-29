@@ -1,6 +1,6 @@
 {
   "name": "simrun",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Teaches Claude to answer game and mod balance questions with simrun, a fast simulation program: boss fights, DPS, drop rates, cooldowns, pathfinding, skill trees, or any other rules, such as wars, waves and card games. Also teaches it to build tests that play the real game.",
   "author": { "name": "spider12223", "url": "https://github.com/spider12223" },
   "homepage": "https://github.com/spider12223/simrun",

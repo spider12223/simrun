@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(simrun VERSION 1.2.0 LANGUAGES C CXX)
+project(simrun VERSION 1.2.1 LANGUAGES C CXX)
 
 option(SIMRUN_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
